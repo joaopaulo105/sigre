@@ -1,0 +1,72 @@
+@tailwind base;
+@tailwind components;
+@tailwind utilities;
+
+@layer base {
+  :root { color-scheme: dark; }
+  html, body, #root { height: 100%; }
+  body { @apply bg-fundo font-sans text-texto antialiased; }
+  ::selection { background: rgb(57 218 190 / 0.32); color: #ffffff; }
+  :where(button, a, [role='tab'], [role='switch'], summary):focus-visible { outline: 2px solid theme('colors.agua'); outline-offset: 2px; }
+  input[type='date']::-webkit-calendar-picker-indicator { opacity: 0.75; cursor: pointer; }
+  option, optgroup { background-color: theme('colors.painel.2'); color: theme('colors.texto.DEFAULT'); }
+  ::-webkit-scrollbar { width: 10px; height: 10px; }
+  ::-webkit-scrollbar-thumb { background: theme('colors.linha.forte'); border: 2px solid transparent; border-radius: 10px; background-clip: padding-box; }
+  ::-webkit-scrollbar-track { background: transparent; }
+}
+
+@layer components {
+  /* Tipografia de destaque: Archivo larga para títulos, valores e a marca */
+  .fonte-titulo { font-family: theme('fontFamily.display'); font-stretch: 112%; letter-spacing: -0.01em; }
+  .fonte-marca { font-family: theme('fontFamily.display'); font-stretch: 125%; font-weight: 800; letter-spacing: 0.015em; }
+
+  /* Brilho suave no alto da área de trabalho */
+  .brilho-topo {
+    background-image:
+      radial-gradient(640px 300px at 92% -6%, rgb(57 218 190 / 0.09), transparent 70%),
+      radial-gradient(560px 280px at 62% -14%, rgb(106 156 251 / 0.08), transparent 70%);
+  }
+
+  /* Linha da marca: o encontro da água com o rio */
+  .linha-confluencia { background-image: linear-gradient(90deg, theme('colors.agua'), theme('colors.rio')); }
+
+  /* Menu lateral desenhado como um rio: cada módulo é um ponto ao longo da mesma corrente */
+  .rio { position: relative; }
+  .rio::before {
+    content: '';
+    position: absolute;
+    left: 17px;
+    top: 18px;
+    bottom: 18px;
+    width: 2px;
+    border-radius: 2px;
+    background: linear-gradient(180deg, rgb(57 218 190 / 0.5), rgb(106 156 251 / 0.32) 55%, rgb(106 156 251 / 0.06));
+  }
+  .no-rio {
+    position: absolute;
+    left: 13px;
+    top: 50%;
+    width: 10px;
+    height: 10px;
+    margin-top: -5px;
+    border-radius: 9999px;
+    background: theme('colors.lateral');
+    border: 2px solid theme('colors.linha.forte');
+    transition: border-color 0.15s, box-shadow 0.15s;
+  }
+  .group:hover .no-rio { border-color: theme('colors.texto.3'); }
+  .nav-ativo { background-image: linear-gradient(90deg, rgb(57 218 190 / 0.16), rgb(57 218 190 / 0) 78%); }
+  .nav-ativo .no-rio {
+    border: 0;
+    background: linear-gradient(135deg, theme('colors.agua'), theme('colors.rio'));
+    box-shadow: 0 0 0 4px rgb(57 218 190 / 0.16), 0 0 14px rgb(57 218 190 / 0.6);
+  }
+  .nav-ativo svg { color: theme('colors.agua'); }
+
+  /* Correntes da tela de entrada: pontos de luz descendo o rio */
+  .corrente { stroke-dasharray: 2 18; animation: correr 3.2s linear infinite; }
+  @keyframes correr { to { stroke-dashoffset: -80; } }
+  @media (prefers-reduced-motion: reduce) {
+    .corrente { animation: none; }
+  }
+}

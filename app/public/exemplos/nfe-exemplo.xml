@@ -1,0 +1,19 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<nfeProc xmlns="http://www.portalfiscal.inf.br/nfe" versao="4.00">
+  <NFe>
+    <infNFe Id="NFe17260143210987000134550010000215871000215870" versao="4.00">
+      <ide><cUF>17</cUF><natOp>VENDA DE MERCADORIA</natOp><mod>55</mod><serie>1</serie><nNF>21587</nNF><dhEmi>2026-11-20T09:30:00-03:00</dhEmi><tpNF>1</tpNF></ide>
+      <emit>
+        <CNPJ>43210987000181</CNPJ><xNome>HORTIFRUTI BOM PRECO LTDA</xNome><xFant>Bom Preço Hortifruti</xFant>
+        <enderEmit><xLgr>Av. Bernardo Sayão</xLgr><nro>1450</nro><xMun>Paraíso do Tocantins</xMun><UF>TO</UF></enderEmit>
+        <IE>294567812</IE>
+      </emit>
+      <dest><CNPJ>88888888000191</CNPJ><xNome>INSTITUTO LUZ DO SABER</xNome></dest>
+      <det nItem="1"><prod><cProd>7781</cProd><xProd>BANANA PRATA KG</xProd><NCM>08039000</NCM><CFOP>5102</CFOP><uCom>KG</uCom><qCom>40.0000</qCom><vUnCom>5.4900</vUnCom><vProd>219.60</vProd></prod></det>
+      <det nItem="2"><prod><cProd>7790</cProd><xProd>TOMATE ITALIANO KG</xProd><NCM>07020000</NCM><CFOP>5102</CFOP><uCom>KG</uCom><qCom>25.0000</qCom><vUnCom>7.9000</vUnCom><vProd>197.50</vProd></prod></det>
+      <det nItem="3"><prod><cProd>7802</cProd><xProd>CENOURA KG</xProd><NCM>07061000</NCM><CFOP>5102</CFOP><uCom>KG</uCom><qCom>18.0000</qCom><vUnCom>4.3500</vUnCom><vProd>78.30</vProd></prod></det>
+      <total><ICMSTot><vProd>495.40</vProd><vNF>495.40</vNF></ICMSTot></total>
+      <infAdic><infCpl>Entrega na cozinha da unidade escolar. Pedido 2026/118.</infCpl></infAdic>
+    </infNFe>
+  </NFe>
+</nfeProc>

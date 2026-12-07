@@ -1,0 +1,483 @@
+<!DOCTYPE html>
+<html lang="pt-BR">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>SIGRE – Sistema Integrado de Gestão de Recursos Escolares</title>
+  <meta name="description" content="Plataforma completa para gestão financeira, controle de estoque, planejamento e contabilidade das unidades escolares públicas.">
+  <meta name="robots" content="max-image-preview:large">
+  <link rel="canonical" href="https://sigre.net.br/">
+
+  <!-- Ícones da aba -->
+  <link rel="icon" href="assets/img/favicon-32.jpg" sizes="32x32">
+  <link rel="icon" href="assets/img/favicon-192.jpg" sizes="192x192">
+  <link rel="apple-touch-icon" href="assets/img/apple-touch-icon.jpg">
+  <meta name="msapplication-TileImage" content="assets/img/favicon-270.jpg">
+
+  <!-- Fontes (as mesmas do site original: Poppins + Roboto) -->
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+  <link href="https://fonts.googleapis.com/css2?family=Poppins:wght@200;300;400;500;600;700&family=Roboto:wght@500;600&display=swap" rel="stylesheet">
+
+  <link rel="stylesheet" href="assets/css/style.css">
+  <script>document.documentElement.classList.add('js');</script>
+</head>
+<body>
+<script src="assets/js/icons.js"></script>
+
+<!-- ============================ CABEÇALHO ============================ -->
+<header class="site-header">
+
+  <!-- Cabeçalho desktop / tablet -->
+  <div class="hdr hdr--desk">
+    <div class="ctn hdr__ctn">
+      <div class="col hdr__c1"><div class="wrap">
+        <div class="wg hdr__logo"><img src="assets/img/logo-sigre.png" width="188" height="56" alt="SIGRE"></div>
+      </div></div>
+      <div class="col hdr__c2"><div class="wrap">
+        <nav class="wg nav" aria-label="Menu">
+          <ul class="nav__list">
+            <li><a href="index.html" class="nav__item is-active" aria-current="page">Home</a></li>
+            <li><a href="#" class="nav__item">Sobre</a></li>
+            <li><a href="#" class="nav__item">Módulos</a></li>
+            <li><a href="#" class="nav__item">Relatórios</a></li>
+            <li><a href="#" class="nav__item">Solicitar Acesso</a></li>
+          </ul>
+        </nav>
+      </div></div>
+      <div class="col hdr__c3"><div class="wrap">
+        <div class="wg btn-wrap"><a href="#" class="btn btn--contato" data-popup-open="contato">Contato</a></div>
+      </div></div>
+      <div class="col hdr__c4"><div class="wrap">
+        <div class="wg btn-wrap"><a href="app/" class="btn btn--acessar">Acessar Sistema</a></div>
+      </div></div>
+    </div>
+  </div>
+
+  <!-- Cabeçalho celular -->
+  <div class="hdr hdr--mob">
+    <div class="ctn">
+      <div class="col hdr-m__c1"><div class="wrap">
+        <div class="wg hdr-m__logo"><img src="assets/img/logo-sigre.png" width="188" height="56" alt="SIGRE"></div>
+      </div></div>
+      <div class="col hdr-m__c2"><div class="wrap">
+        <div class="wg">
+          <button type="button" class="menu-toggle" aria-label="Abrir menu" aria-expanded="false" aria-controls="menu-mobile">
+            <svg class="ic ic--open" aria-hidden="true"><use href="#i-menu"/></svg>
+            <svg class="ic ic--close" aria-hidden="true"><use href="#i-close"/></svg>
+          </button>
+        </div>
+      </div></div>
+    </div>
+    <nav class="menu-drop" id="menu-mobile" aria-label="Menu">
+      <ul>
+        <li><a href="index.html" class="is-active" aria-current="page">Home</a></li>
+        <li><a href="#">Sobre</a></li>
+        <li><a href="#">Módulos</a></li>
+        <li><a href="#">Relatórios</a></li>
+        <li><a href="#">Solicitar Acesso</a></li>
+      </ul>
+    </nav>
+  </div>
+</header>
+
+<main id="content">
+
+  <!-- ============================ HERO ============================ -->
+  <section class="sec s-hero" id="inicio">
+    <div class="ctn s-hero__ctn">
+      <div class="col c-100"><div class="wrap">
+        <div class="wg ctn s-hero__inner">
+          <div class="col hero__l"><div class="wrap">
+            <h1 class="wg ttl hero__title anim" data-anim="fadeInUp">Sistema Integrado de Gestão de Recursos Escolares</h1>
+            <p class="wg ttl hero__sub anim" data-anim="fadeInUp">Plataforma completa para gestão financeira, controle de estoque, planejamento e contabilidade das unidades escolares públicas</p>
+            <div class="wg dbtn dbtn--hero anim" data-anim="fadeInUp">
+              <a class="dbtn__l" href="https://wa.me/5563984041930?text=Ol%C3%A1%2C%20gostaria%20de%20solicitar%20acesso%20ao%20SIGRE." target="_blank" rel="noopener"><span>Solicitar Acesso</span></a>
+              <a class="dbtn__r" href="#"><span>Conhecer Módulos</span></a>
+            </div>
+          </div></div>
+          <div class="col hero__r"><div class="wrap"></div></div>
+        </div>
+      </div></div>
+    </div>
+  </section>
+
+  <!-- ============================ BENEFÍCIOS ============================ -->
+  <section class="sec s-ben" id="beneficios">
+    <div class="ctn s-ben__ctn">
+      <div class="col c-100"><div class="wrap p0">
+        <h2 class="wg ttl ben__title anim" data-anim="fadeInUp">Benefícios do SIGRE</h2>
+        <div class="wg ctn s-ben__row">
+          <div class="col c-33"><div class="wrap">
+            <div class="wg card ib ib--ben ben--1 anim" data-anim="fadeInUp">
+              <div class="ib__icon"><span class="ib__i"><svg class="ic" aria-hidden="true"><use href="#i-clock-05"/></svg></span></div>
+              <h3 class="ib__t">Gestão em Tempo Real</h3>
+              <p class="ib__d">Acompanhe todos os recursos e operações da sua unidade escolar com atualizações instantâneas e dados precisos.</p>
+            </div>
+          </div></div>
+          <div class="col c-33"><div class="wrap">
+            <div class="wg card ib ib--ben ben--2 anim" data-anim="fadeInUp">
+              <div class="ib__icon"><span class="ib__i"><svg class="ic" aria-hidden="true"><use href="#i-sun-cloud-big-rain-02"/></svg></span></div>
+              <h3 class="ib__t">Acesso via Internet</h3>
+              <p class="ib__d">Utilize o sistema de qualquer lugar e dispositivo, garantindo mobilidade e praticidade para toda a equipe gestora.</p>
+            </div>
+          </div></div>
+          <div class="col c-33"><div class="wrap">
+            <div class="wg card ib ib--ben ben--3 anim" data-anim="fadeInUp">
+              <div class="ib__icon"><span class="ib__i"><svg class="ic" aria-hidden="true"><use href="#i-pdf2"/></svg></span></div>
+              <h3 class="ib__t">Relatórios Detalhados</h3>
+              <p class="ib__d">Gere relatórios completos para prestação de contas e tomada de decisões estratégicas com poucos cliques.</p>
+            </div>
+          </div></div>
+        </div>
+      </div></div>
+    </div>
+  </section>
+
+  <!-- ============================ SOBRE ============================ -->
+  <section class="sec s-sobre" id="sobre">
+    <div class="ctn s-sobre__ctn">
+      <div class="col c-100"><div class="wrap p0">
+        <div class="wg ctn s-sobre__inner">
+          <div class="col sobre__l"><div class="wrap">
+            <h2 class="wg ttl sobre__title anim" data-anim="fadeInUp">Sobre o SIGRE</h2>
+            <p class="wg ttl sobre__p">O Sistema Integrado de Gestão de Recursos Escolares (SIGRE) é uma plataforma web desenvolvida pela XTech para otimizar a gestão administrativa e financeira das unidades escolares.</p>
+            <p class="wg ttl sobre__p">Criado para atender às necessidades específicas da rede municipal de ensino, o SIGRE permite que diretores, coordenadores financeiros, técnicos e contadores realizem o controle completo dos recursos escolares em um único ambiente digital</p>
+            <p class="wg ttl sobre__p">Com interface intuitiva e módulos integrados, o sistema facilita processos que antes eram realizados manualmente, reduzindo erros, economizando tempo e garantindo maior transparência na gestão dos recursos públicos.</p>
+            <div class="wg ib ibl ib--sobre">
+              <div class="ib__icon"><span class="ib__i"><svg class="ic" aria-hidden="true"><use href="#i-check"/></svg></span></div>
+              <div class="ib__c">
+                <h3 class="ib__t">Integração Total</h3>
+                <p class="ib__d">Todos os módulos conectados em tempo real</p>
+              </div>
+            </div>
+            <div class="wg ib ibl ib--sobre">
+              <div class="ib__icon"><span class="ib__i"><svg class="ic" aria-hidden="true"><use href="#i-check"/></svg></span></div>
+              <div class="ib__c">
+                <h3 class="ib__t">Suporte Técnico</h3>
+                <p class="ib__d">Equipe especializada à disposição</p>
+              </div>
+            </div>
+          </div></div>
+          <div class="col sobre__r"><div class="wrap">
+            <div class="wg sobre__img anim" data-anim="fadeInUp">
+              <img src="assets/img/sigre-dashboard.png" alt="Tela do painel do SIGRE">
+            </div>
+            <div class="wg sobre__logo anim" data-anim="lightSpeedIn">
+              <a href="https://wa.me/5563984041930?text=Ol%C3%A1%2C%20gostaria%20de%20solicitar%20acesso%20ao%20SIGRE." target="_blank" rel="noopener"><img src="assets/img/xtech-logo.jpg" alt="XTech"></a>
+            </div>
+          </div></div>
+        </div>
+      </div></div>
+    </div>
+  </section>
+
+  <!-- ============================ MÓDULOS ============================ -->
+  <section class="sec s-mod" id="modulos">
+    <div class="ctn s-mod__ctn">
+      <div class="col c-100"><div class="wrap p0">
+        <h2 class="wg ttl mod__title anim" data-anim="fadeInUp">Módulos do Sistema</h2>
+        <p class="wg ttl mod__sub anim" data-anim="fadeInUp">O SIGRE oferece uma solução completa através de módulos integrados <br>que cobrem todas as necessidades de gestão de recursos escolares.</p>
+
+        <div class="wg ctn s-mod__row">
+          <div class="col c-25"><div class="wrap">
+            <div class="wg card ib ib--mod anim" data-anim="fadeInUp">
+              <div class="ib__icon"><span class="ib__i"><svg class="ic" aria-hidden="true"><use href="#i-dashboard-square-01"/></svg></span></div>
+              <h3 class="ib__t">Painel</h3>
+              <p class="ib__d">Dashboard com indicadores financeiros e operacionais para visão geral da gestão</p>
+            </div>
+          </div></div>
+          <div class="col c-25"><div class="wrap">
+            <div class="wg card ib ib--mod anim" data-anim="fadeInUp">
+              <div class="ib__icon"><span class="ib__i"><svg class="ic" aria-hidden="true"><use href="#i-shopping-basket"/></svg></span></div>
+              <h3 class="ib__t">Produtos</h3>
+              <p class="ib__d">Cadastro e relatório de itens comprados por licitação ou compra direta.</p>
+            </div>
+          </div></div>
+          <div class="col c-25"><div class="wrap">
+            <div class="wg card ib ib--mod anim" data-anim="fadeInUp">
+              <div class="ib__icon"><span class="ib__i"><svg class="ic" aria-hidden="true"><use href="#i-database-restore"/></svg></span></div>
+              <h3 class="ib__t">Estoque</h3>
+              <p class="ib__d">Controle de entrada e saída de produtos, saldo atual e custo médio.</p>
+            </div>
+          </div></div>
+          <div class="col c-25"><div class="wrap">
+            <div class="wg card ib ib--mod anim" data-anim="fadeInUp">
+              <div class="ib__icon"><span class="ib__i"><svg class="ic" aria-hidden="true"><use href="#i-money-receive-circle"/></svg></span></div>
+              <h3 class="ib__t">Financeiro</h3>
+              <p class="ib__d">Conciliação bancária, contas a pagar e receber, relatórios por recurso.</p>
+            </div>
+          </div></div>
+        </div>
+
+        <div class="wg ctn s-mod__row">
+          <div class="col c-25"><div class="wrap">
+            <div class="wg card ib ib--mod anim" data-anim="fadeInUp">
+              <div class="ib__icon"><span class="ib__i"><svg class="ic" aria-hidden="true"><use href="#i-event-calendar"/></svg></span></div>
+              <h3 class="ib__t">Planejamento</h3>
+              <p class="ib__d">ATA de registro de preços e transferência de saldo entre escolas.</p>
+            </div>
+          </div></div>
+          <div class="col c-25"><div class="wrap">
+            <div class="wg card ib ib--mod anim" data-anim="fadeInUp">
+              <div class="ib__icon"><span class="ib__i"><svg class="ic" aria-hidden="true"><use href="#i-file-alt"/></svg></span></div>
+              <h3 class="ib__t">Contratos</h3>
+              <p class="ib__d">Importação de vencedores de licitação, controle de validade e status.</p>
+            </div>
+          </div></div>
+          <div class="col c-25"><div class="wrap">
+            <div class="wg card ib ib--mod anim" data-anim="fadeInUp">
+              <div class="ib__icon"><span class="ib__i"><svg class="ic" aria-hidden="true"><use href="#i-configuration-01"/></svg></span></div>
+              <h3 class="ib__t">Configurações</h3>
+              <p class="ib__d">Gerenciamento de unidades, permissões, usuários e perfis de acesso.</p>
+            </div>
+          </div></div>
+          <div class="col c-25"><div class="wrap">
+            <div class="wg card ib ib--mod anim" data-anim="fadeInUp">
+              <div class="ib__icon"><span class="ib__i"><svg class="ic" aria-hidden="true"><use href="#i-calculation"/></svg></span></div>
+              <h3 class="ib__t">Contabilidade</h3>
+              <p class="ib__d">Lançamentos contábeis automáticos/manual, balancetes e superávit/déficit.</p>
+            </div>
+          </div></div>
+        </div>
+      </div></div>
+    </div>
+  </section>
+
+  <!-- ============================ RELATÓRIOS E ANÁLISES ============================ -->
+  <section class="sec s-rel" id="relatorios">
+    <div class="ctn s-rel__ctn">
+      <div class="col c-100"><div class="wrap p0">
+        <div class="wg ctn s-rel__head">
+          <div class="col c-100"><div class="wrap">
+            <h2 class="wg ttl rel__title anim" data-anim="fadeInUp">Relatórios e Análises</h2>
+            <p class="wg ttl rel__sub anim" data-anim="fadeInUp">O SIGRE oferece relatórios detalhados e gráficos interativos para apoiar a tomada de decisões e facilitar a prestação de contas.</p>
+          </div></div>
+        </div>
+        <div class="wg ctn s-rel__charts">
+          <div class="col c-50 rel__c1"><div class="wrap">
+            <div class="wg anim" data-anim="fadeInUp">
+              <div id="orcamentoMiniChart-container">
+                <canvas id="orcamentoMiniChart"></canvas>
+              </div>
+            </div>
+          </div></div>
+          <div class="col c-50 rel__c2"><div class="wrap">
+            <div class="wg anim" data-anim="fadeInUp">
+              <div id="despesasDoughnutChart-container">
+                <canvas id="despesasDoughnutChart" width="320" height="320"></canvas>
+              </div>
+            </div>
+          </div></div>
+        </div>
+      </div></div>
+    </div>
+  </section>
+
+  <!-- ============================ RELATÓRIOS DISPONÍVEIS + PRESTAÇÃO DE CONTAS ============================ -->
+  <section class="sec s-disp" id="relatorios-disponiveis">
+    <div class="ctn s-disp__ctn">
+      <div class="col c-100"><div class="wrap">
+        <h2 class="wg ttl disp__title anim" data-anim="fadeInUp">Relatórios Disponíveis</h2>
+
+        <div class="wg ctn s-disp__row">
+          <div class="col c-33"><div class="wrap">
+            <div class="wg card ib ibl ib--rep anim" data-anim="fadeInUp">
+              <div class="ib__icon"><span class="ib__i"><svg class="ic" aria-hidden="true"><use href="#i-pdf-01"/></svg></span></div>
+              <div class="ib__c">
+                <h3 class="ib__t">Execução Financeira</h3>
+                <p class="ib__d">Relatório detalhado por período</p>
+              </div>
+            </div>
+          </div></div>
+          <div class="col c-33"><div class="wrap">
+            <div class="wg card ib ibl ib--rep anim" data-anim="fadeInUp">
+              <div class="ib__icon"><span class="ib__i"><svg class="ic" aria-hidden="true"><use href="#i-credit-card-validation"/></svg></span></div>
+              <div class="ib__c">
+                <h3 class="ib__t">Conciliação Bancária</h3>
+                <p class="ib__d">Extrato e lançamentos</p>
+              </div>
+            </div>
+          </div></div>
+          <div class="col c-33"><div class="wrap">
+            <div class="wg card ib ibl ib--rep anim" data-anim="fadeInUp">
+              <div class="ib__icon"><span class="ib__i"><svg class="ic" aria-hidden="true"><use href="#i-credit-card-validation"/></svg></span></div>
+              <div class="ib__c">
+                <h3 class="ib__t">Fluxo de Caixa</h3>
+                <p class="ib__d">Projeção e realizado</p>
+              </div>
+            </div>
+          </div></div>
+        </div>
+
+        <div class="wg ctn s-prest">
+          <div class="col c-50"><div class="wrap">
+            <h2 class="wg ttl prest__title anim" data-anim="fadeInUp">Prestação de Contas Simplificada</h2>
+            <p class="wg ttl prest__p anim" data-anim="fadeInUp">O SIGRE automatiza grande parte do processo de prestação de contas, gerando relatórios padronizados e de acordo com as exigências dos órgãos fiscalizadores.</p>
+            <div class="wg ib ibl ib--chk">
+              <div class="ib__icon"><span class="ib__i"><svg class="ic" aria-hidden="true"><use href="#i-check"/></svg></span></div>
+              <div class="ib__c"><h3 class="ib__t">Relatórios financeiros completos por período</h3></div>
+            </div>
+            <div class="wg ib ibl ib--chk">
+              <div class="ib__icon"><span class="ib__i"><svg class="ic" aria-hidden="true"><use href="#i-check"/></svg></span></div>
+              <div class="ib__c"><h3 class="ib__t">Demonstrativos de execução orçamentária</h3></div>
+            </div>
+            <div class="wg ib ibl ib--chk">
+              <div class="ib__icon"><span class="ib__i"><svg class="ic" aria-hidden="true"><use href="#i-check"/></svg></span></div>
+              <div class="ib__c"><h3 class="ib__t">Balancetes e balanços contábeis</h3></div>
+            </div>
+            <div class="wg ib ibl ib--chk">
+              <div class="ib__icon"><span class="ib__i"><svg class="ic" aria-hidden="true"><use href="#i-check"/></svg></span></div>
+              <div class="ib__c"><h3 class="ib__t">Exportação em formatos compatíveis com órgãos fiscalizadores</h3></div>
+            </div>
+          </div></div>
+          <div class="col c-50"><div class="wrap">
+            <div class="wg prest__img anim" data-anim="fadeInUp">
+              <img src="assets/img/prestacao-contas.jpg" alt="Relatórios impressos com gráficos">
+            </div>
+          </div></div>
+        </div>
+      </div></div>
+    </div>
+  </section>
+
+  <!-- ============================ CHAMADA FINAL ============================ -->
+  <section class="sec s-cta" id="solicitar-acesso">
+    <div class="ctn s-cta__ctn">
+      <div class="col c-100"><div class="wrap p0">
+        <div class="wg ctn s-cta__inner">
+          <div class="col c-100"><div class="wrap">
+            <h2 class="wg ttl cta__title anim" data-anim="zoomIn">Pronto para otimizar a gestão dos recursos escolares?</h2>
+            <p class="wg ttl cta__sub anim" data-anim="fadeInUp">Junte-se às centenas de unidades escolares que já utilizam o SIGRE<br> para simplificar processos, aumentar a transparência e melhorar a gestão financeira.</p>
+            <div class="wg dbtn dbtn--cta anim" data-anim="fadeInUp">
+              <a class="dbtn__l" href="https://wa.me/5563984041930?text=Ol%C3%A1%2C%20gostaria%20de%20solicitar%20acesso%20ao%20SIGRE." target="_blank" rel="noopener"><span>Solicitar Acesso</span></a>
+              <a class="dbtn__r" href="#" data-popup-open="contato"><span>Fale Conosco</span></a>
+            </div>
+          </div></div>
+        </div>
+      </div></div>
+    </div>
+  </section>
+</main>
+
+<!-- ============================ RODAPÉ ============================ -->
+<footer class="site-footer">
+  <div class="sec f-main">
+    <div class="ctn f-main__ctn">
+      <div class="col c-100"><div class="wrap p0">
+        <div class="wg ctn f-main__inner">
+          <div class="col c-25 f-col"><div class="wrap">
+            <h2 class="wg ttl f-title">SIGRE</h2>
+            <p class="wg ttl f-desc">Sistema Integrado de Gestão de Recursos Escolares <br>para Escolas Públicas.</p>
+            <div class="wg f-social">
+              <a href="#" class="f-social__i" aria-label="Facebook"><svg class="ic" aria-hidden="true"><use href="#i-facebook"/></svg></a>
+              <a href="#" class="f-social__i" aria-label="Instagram"><svg class="ic" aria-hidden="true"><use href="#i-instagram"/></svg></a>
+            </div>
+          </div></div>
+          <div class="col c-25 f-col"><div class="wrap">
+            <h2 class="wg ttl f-title">Links Rápidos</h2>
+            <ul class="wg f-list f-list--links">
+              <li>Início</li>
+              <li>Sobre o SIGRE</li>
+              <li>Módulos</li>
+              <li>Relatórios</li>
+              <li>Solicitar Acesso</li>
+              <li>Contato</li>
+            </ul>
+          </div></div>
+          <div class="col c-25 f-col"><div class="wrap">
+            <h2 class="wg ttl f-title">Suporte</h2>
+            <ul class="wg f-list f-list--sup">
+              <li>Central de Ajuda</li>
+              <li>Tutoriais</li>
+              <li>FAQ</li>
+              <li>Reportar Problema</li>
+            </ul>
+          </div></div>
+          <div class="col c-25 f-col"><div class="wrap">
+            <h2 class="wg ttl f-title">Contato</h2>
+            <ul class="wg f-list f-list--contato">
+              <li><span class="f-list__ic"><svg class="ic" aria-hidden="true"><use href="#i-map-marker-alt"/></svg></span><span class="f-list__t">Centro Palmas/TO</span></li>
+              <li><a href="https://wa.me/5563984041930?text=Ol%C3%A1%2C%20gostaria%20de%20solicitar%20acesso%20ao%20SIGRE." target="_blank" rel="noopener"><span class="f-list__ic"><svg class="ic" aria-hidden="true"><use href="#i-mobile-alt"/></svg></span><span class="f-list__t">(63) 98404-1930</span></a></li>
+              <li><span class="f-list__ic"><svg class="ic" aria-hidden="true"><use href="#i-envelope"/></svg></span><span class="f-list__t">contato@sigre.net.br</span></li>
+            </ul>
+          </div></div>
+        </div>
+      </div></div>
+    </div>
+  </div>
+  <div class="sec f-copy">
+    <div class="ctn f-copy__ctn">
+      <div class="col c-100"><div class="wrap">
+        <p class="wg ttl f-copy__t">© 2025 SIGRE - Sistema Integrado de Gestão de Recursos Escolares. Todos os direitos reservados.</p>
+      </div></div>
+    </div>
+  </div>
+</footer>
+
+<!-- ============================ POPUP "ENTRE EM CONTATO" ============================ -->
+<div class="popup" id="popup-contato" role="dialog" aria-modal="true" aria-labelledby="popup-contato-titulo" hidden>
+  <div class="popup__box">
+    <button type="button" class="popup__close" aria-label="Fechar"><svg class="ic" aria-hidden="true"><use href="#i-close"/></svg></button>
+    <div class="ctn popup__ctn">
+      <div class="col c-100"><div class="wrap">
+        <h2 class="wg ttl popup__title" id="popup-contato-titulo">Entre em Contato</h2>
+        <p class="wg ttl popup__desc">Nossa equipe está disponível para ajudar com dúvidas, suporte técnico e informações sobre o SIGRE.</p>
+        <form class="wg form" id="form-contato" novalidate>
+          <div class="form__fields">
+            <div class="form__group">
+              <label for="form-field-name" class="sr-only">Nome</label>
+              <input type="text" name="name" id="form-field-name" class="form__field" placeholder="Nome" required>
+            </div>
+            <div class="form__group">
+              <label for="form-field-email" class="sr-only">Email</label>
+              <input type="email" name="email" id="form-field-email" class="form__field" placeholder="Email" required>
+            </div>
+            <div class="form__group">
+              <label for="form-field-message" class="sr-only">Assunto</label>
+              <textarea name="message" id="form-field-message" class="form__field" rows="4" placeholder="Assunto" required></textarea>
+            </div>
+            <div class="form__group form__group--btn">
+              <button type="submit" class="form__btn">Enviar mensagem</button>
+            </div>
+          </div>
+          <p class="form__msg" role="status" hidden></p>
+        </form>
+      </div></div>
+    </div>
+  </div>
+</div>
+
+<!-- ============================ BOTÃO FLUTUANTE DO WHATSAPP ============================ -->
+<div class="wa">
+  <div class="wa__box" id="wa-box" aria-hidden="true">
+    <div class="wa__head">
+      <svg class="wa__head-ic" aria-hidden="true"><use href="#i-whatsapp"/></svg>
+      <div class="wa__title">Inicie uma conversa</div>
+      <div class="wa__intro">Olá! Clique em um de nossos membros abaixo para conversar no <strong>WhatsApp</strong></div>
+    </div>
+    <div class="wa__content">
+      <div class="wa__notice">A equipe normalmente responde em poucos minutos.</div>
+      <a class="wa__item" target="_blank" href="https://api.whatsapp.com/send?phone=5563984041930" rel="nofollow noopener noreferrer">
+        <span class="wa__avatar">
+          <svg width="48" height="48" viewBox="0 0 512 512" aria-hidden="true"><path fill="#EDEDED" d="M0,512l35.31-128C12.359,344.276,0,300.138,0,254.234C0,114.759,114.759,0,255.117,0 S512,114.759,512,254.234S395.476,512,255.117,512c-44.138,0-86.51-14.124-124.469-35.31L0,512z"/><path fill="#55CD6C" d="M137.71,430.786l7.945,4.414c32.662,20.303,70.621,32.662,110.345,32.662 c115.641,0,211.862-96.221,211.862-213.628S371.641,44.138,255.117,44.138S44.138,137.71,44.138,254.234 c0,40.607,11.476,80.331,32.662,113.876l5.297,7.945l-20.303,74.152L137.71,430.786z"/><path fill="#FEFEFE" d="M187.145,135.945l-16.772-0.883c-5.297,0-10.593,1.766-14.124,5.297 c-7.945,7.062-21.186,20.303-24.717,37.959c-6.179,26.483,3.531,58.262,26.483,90.041s67.09,82.979,144.772,105.048 c24.717,7.062,44.138,2.648,60.028-7.062c12.359-7.945,20.303-20.303,22.952-33.545l2.648-12.359 c0.883-3.531-0.883-7.945-4.414-9.71l-55.614-25.6c-3.531-1.766-7.945-0.883-10.593,2.648l-22.069,28.248 c-1.766,1.766-4.414,2.648-7.062,1.766c-15.007-5.297-65.324-26.483-92.69-79.448c-0.883-2.648-0.883-5.297,0.883-7.062 l21.186-23.834c1.766-2.648,2.648-6.179,1.766-8.828l-25.6-57.379C193.324,138.593,190.676,135.945,187.145,135.945"/></svg>
+        </span>
+        <span class="wa__name">Sigre</span>
+        <svg class="wa__item-ic" aria-hidden="true"><use href="#i-whatsapp"/></svg>
+      </a>
+    </div>
+  </div>
+  <button type="button" class="wa__btn" aria-label="Abrir conversa no WhatsApp" aria-expanded="false" aria-controls="wa-box">
+    <span class="wa__txt">Precisa de ajuda?<strong>Coverse conosco</strong></span>
+    <span class="wa__icon">
+      <svg class="wa__icon-wa" aria-hidden="true"><use href="#i-whatsapp"/></svg>
+      <svg class="wa__icon-x" aria-hidden="true"><use href="#i-close"/></svg>
+    </span>
+  </button>
+</div>
+
+<script src="https://cdn.jsdelivr.net/npm/chart.js"></script>
+<script src="assets/js/graficos.js"></script>
+<script src="assets/js/main.js"></script>
+</body>
+</html>
