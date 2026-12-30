@@ -27,65 +27,75 @@ const CONFIG = {
   menu.addEventListener('click', (e) => { if (e.target.closest('a')) setOpen(false); });
 })();
 
-/* ---------- popup "Entre em Contato" ---------- */
-(function () {
-  const popup = document.getElementById('popup-contato');
-  if (!popup) return;
+/* ---------- popups (contato, solicitar acesso e galeria de módulos) ---------- */
+const Popups = {};
+document.querySelectorAll('.popup').forEach((popup) => {
   const box = popup.querySelector('.popup__box');
   const closeBtn = popup.querySelector('.popup__close');
   let lastFocus = null;
 
-  const open = (e) => {
-    if (e) e.preventDefault();
+  const open = () => {
     lastFocus = document.activeElement;
     popup.classList.remove('is-closing');
     popup.hidden = false;
-    document.body.style.overflow = 'hidden';
+    document.body.classList.add('popup-aberto');
     closeBtn.focus({ preventScroll: true });
   };
-
   const close = () => {
     if (popup.hidden || popup.classList.contains('is-closing')) return;
-    const reduce = window.matchMedia('(prefers-reduced-motion: reduce)').matches;
     const finish = () => {
       popup.hidden = true;
       popup.classList.remove('is-closing');
-      document.body.style.overflow = '';
+      document.body.classList.remove('popup-aberto');
       if (lastFocus) lastFocus.focus({ preventScroll: true });
     };
-    if (reduce) return finish();
+    if (window.matchMedia('(prefers-reduced-motion: reduce)').matches) return finish();
     popup.classList.add('is-closing');
     box.addEventListener('animationend', finish, { once: true });
   };
-
-  document.querySelectorAll('[data-popup-open="contato"]').forEach((el) => el.addEventListener('click', open));
   closeBtn.addEventListener('click', close);
   popup.addEventListener('click', (e) => { if (e.target === popup) close(); });
-  document.addEventListener('keydown', (e) => { if (e.key === 'Escape') close(); });
+  document.addEventListener('keydown', (e) => {
+    if (popup.hidden) return;
+    if (e.key === 'Escape') return close();
+    if (e.key !== 'Tab') return;
+    /* o foco do teclado fica dentro do popup aberto */
+    const focaveis = [...popup.querySelectorAll('a[href], button:not([disabled]), input, textarea')].filter((el) => el.offsetParent !== null);
+    const primeiro = focaveis[0], ultimo = focaveis[focaveis.length - 1];
+    if (e.shiftKey && document.activeElement === primeiro) { e.preventDefault(); ultimo.focus(); }
+    else if (!e.shiftKey && document.activeElement === ultimo) { e.preventDefault(); primeiro.focus(); }
+  });
+  Popups[popup.id.replace('popup-', '')] = { open, close };
+});
+document.querySelectorAll('[data-popup-open]').forEach((el) => el.addEventListener('click', (e) => { e.preventDefault(); Popups[el.dataset.popupOpen].open(); }));
 
-  /* envio do formulário */
-  const form = document.getElementById('form-contato');
+/* ---------- formulários: enviam para CONFIG.formEndpoint ou abrem o WhatsApp com a mensagem pronta ---------- */
+function ligarFormulario(id, { validar = {}, mensagem }) {
+  const form = document.getElementById(id);
+  if (!form) return;
   const msg = form.querySelector('.form__msg');
   const btn = form.querySelector('.form__btn');
-
   const show = (text, isError) => {
     msg.textContent = text;
     msg.style.color = isError ? '#d9534f' : '';
     msg.hidden = false;
   };
-
   form.addEventListener('submit', async (e) => {
     e.preventDefault();
-    let ok = true;
+    let erro = '', primeiro = null;
     form.querySelectorAll('.form__field').forEach((f) => {
-      const valid = f.checkValidity() && f.value.trim() !== '';
+      const vazio = f.value.trim() === '';
+      const regra = !vazio && validar[f.name] ? validar[f.name](f.value) : '';
+      const valid = !vazio && !regra && f.checkValidity();
       f.classList.toggle('is-invalid', !valid);
-      if (!valid) ok = false;
+      f.setAttribute('aria-invalid', String(!valid));
+      if (valid) return;
+      primeiro = primeiro || f;
+      erro = erro || (vazio ? 'Preencha todos os campos.' : regra || 'Informe um e-mail válido.');
     });
-    if (!ok) return show('Preencha todos os campos com um e-mail válido.', true);
+    if (erro) { primeiro.focus(); return show(erro, true); }
 
     const data = Object.fromEntries(new FormData(form));
-
     if (CONFIG.formEndpoint) {
       btn.disabled = true;
       try {
@@ -104,10 +114,77 @@ const CONFIG = {
       }
       return;
     }
-
-    const texto = `Olá! Meu nome é ${data.name} (${data.email}).\n\n${data.message}`;
-    window.open(`https://wa.me/${CONFIG.whatsapp}?text=${encodeURIComponent(texto)}`, '_blank', 'noopener');
+    window.open(`https://wa.me/${CONFIG.whatsapp}?text=${encodeURIComponent(mensagem(data))}`, '_blank', 'noopener');
     show('Abrimos o WhatsApp com a sua mensagem. É só tocar em enviar.');
+  });
+}
+
+const digitos = (v) => v.replace(/\D/g, '');
+function cnpjValido(v) {
+  const c = digitos(v);
+  if (c.length !== 14 || /^(\d)\1+$/.test(c)) return false;
+  const dv = (n) => {
+    let soma = 0, peso = n - 7;
+    for (let i = 0; i < n; i++) { soma += +c[i] * peso--; if (peso < 2) peso = 9; }
+    const r = soma % 11;
+    return r < 2 ? 0 : 11 - r;
+  };
+  return dv(12) === +c[12] && dv(13) === +c[13];
+}
+const MASCARAS = {
+  cnpj: (d) => d.slice(0, 14).replace(/^(\d{2})(\d)/, '$1.$2').replace(/^(\d{2}\.\d{3})(\d)/, '$1.$2').replace(/^(\d{2}\.\d{3}\.\d{3})(\d)/, '$1/$2').replace(/(\/\d{4})(\d)/, '$1-$2'),
+  telefone: (d) => d.slice(0, 11).replace(/^(\d{2})(\d)/, '($1) $2').replace(d.length > 10 ? /(\d{5})(\d{1,4})$/ : /(\d{4})(\d{1,4})$/, '$1-$2')
+};
+Object.entries(MASCARAS).forEach(([nome, mascara]) => {
+  const campo = document.querySelector(`#form-acesso [name="${nome}"]`);
+  if (campo) campo.addEventListener('input', () => { campo.value = mascara(digitos(campo.value)); });
+});
+
+ligarFormulario('form-contato', { mensagem: (d) => `Olá! Meu nome é ${d.name} (${d.email}).\n\n${d.message}` });
+ligarFormulario('form-acesso', {
+  validar: {
+    cnpj: (v) => (cnpjValido(v) ? '' : 'Confira o CNPJ: o número informado não é válido.'),
+    telefone: (v) => (digitos(v).length >= 10 ? '' : 'Informe o telefone com DDD.')
+  },
+  mensagem: (d) => `Olá! Gostaria de solicitar acesso ao SIGRE.\n\nNome da Instituição: ${d.instituicao}\nCNPJ: ${d.cnpj}\nTelefone: ${d.telefone}\nContato: ${d.contato}\nE-mail institucional: ${d.email}`
+});
+
+/* ---------- galeria "Conhecer Módulos" ---------- */
+(function () {
+  const popup = document.getElementById('popup-modulos');
+  if (!popup || typeof MODULOS === 'undefined') return;
+  const q = (s) => popup.querySelector(s);
+  const menu = q('.galeria__menu'), img = q('.galeria__img');
+  /* todas as telas em sequência, para Anterior/Próxima passar de um módulo para o outro */
+  const telas = MODULOS.flatMap((m) => m.telas.map((t, i) => ({ ...t, modulo: m, i })));
+  let atual = 0;
+
+  menu.innerHTML = MODULOS.map((m) => `<button type="button" data-ir="${m.id}"><svg class="ic" aria-hidden="true"><use href="#${m.icone}"/></svg><span>${m.nome}</span></button>`).join('');
+  function mostrar(n) {
+    atual = (n + telas.length) % telas.length;
+    const t = telas[atual];
+    q('.galeria__titulo').textContent = t.modulo.nome;
+    q('.galeria__desc').textContent = t.modulo.descricao;
+    q('.galeria__legenda').textContent = t.legenda;
+    q('.galeria__conta').textContent = `Tela ${t.i + 1} de ${t.modulo.telas.length}`;
+    img.alt = `Tela do SIGRE: ${t.legenda}`;
+    img.src = `assets/img/modulos/${t.img}.webp`;
+    menu.querySelectorAll('button').forEach((b) => {
+      const ativo = b.dataset.ir === t.modulo.id;
+      b.classList.toggle('is-active', ativo);
+      if (ativo) { b.setAttribute('aria-current', 'true'); menu.scrollTo({ left: b.offsetLeft - 16 }); } else b.removeAttribute('aria-current');
+    });
+    const proxima = telas[(atual + 1) % telas.length];
+    new Image().src = `assets/img/modulos/${proxima.img}.webp`;
+  }
+  const irPara = (id) => mostrar(telas.findIndex((t) => t.modulo.id === id));
+  document.querySelectorAll('[data-modulo]').forEach((el) => el.addEventListener('click', (e) => { e.preventDefault(); irPara(el.dataset.modulo); Popups.modulos.open(); }));
+  menu.addEventListener('click', (e) => { const b = e.target.closest('button'); if (b) irPara(b.dataset.ir); });
+  popup.querySelectorAll('[data-passo]').forEach((b) => b.addEventListener('click', () => mostrar(atual + Number(b.dataset.passo))));
+  document.addEventListener('keydown', (e) => {
+    if (popup.hidden) return;
+    if (e.key === 'ArrowRight') mostrar(atual + 1);
+    if (e.key === 'ArrowLeft') mostrar(atual - 1);
   });
 })();
 

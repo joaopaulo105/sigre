@@ -1,8 +1,7 @@
-# SIGRE – site institucional (réplica de sigre.net.br)
+# SIGRE – site institucional (sigre.net.br)
 
-Réplica fiel da página inicial de **https://sigre.net.br**: mesmos textos, cores, fontes,
-espaçamentos, ícones, gráficos, animações, popup de contato e botão do WhatsApp,
-com o mesmo comportamento no desktop, tablet e celular.
+Página inicial de **https://sigre.net.br**, refeita em HTML, CSS e JavaScript a partir do site
+original em WordPress. O aplicativo fica na pasta `app/` e é publicado em `sigre.net.br/app`.
 
 ## O que o site original usa
 
@@ -29,8 +28,10 @@ sigre-site/
     ├── js/
     │   ├── icons.js        ← ícones SVG
     │   ├── graficos.js     ← gráficos da seção "Relatórios e Análises"
-    │   └── main.js         ← menu do celular, popup, WhatsApp, animações, formulário
+    │   ├── modulos.js      ← telas e legendas da galeria "Conhecer Módulos"
+    │   └── main.js         ← menu do celular, popups, galeria, formulários, WhatsApp, animações
     └── img/                ← logo, fundo do topo, tela do sistema, logo XTech, foto, favicons
+        └── modulos/        ← telas do sistema usadas na galeria (1440 x 900, dados fictícios)
 ```
 
 ## Como rodar
@@ -44,12 +45,12 @@ sigre-site/
 As 9 imagens do site original já estão em `assets/img`. O `baixar-imagens.ps1` só serve
 para baixá-las de novo caso alguma seja apagada.
 
-## Formulário "Entre em Contato"
+## Formulários "Entre em Contato" e "Solicitar Acesso"
 
-No original o envio era feito pelo Elementor Pro (WordPress). Num site estático não existe
-servidor para mandar e-mail, então:
+Num site estático não existe servidor para mandar e-mail, então:
 
-- **Padrão:** "Enviar mensagem" abre o WhatsApp (63) 98404-1930 com nome, e-mail e assunto já escritos.
+- **Padrão:** os dois abrem o WhatsApp (63) 98404-1930 com os dados preenchidos já escritos.
+  O de acesso pede nome da instituição, CNPJ, telefone, contato e e-mail institucional.
 - **Para receber por e-mail:** crie um formulário gratuito no Formspree (ou use o seu back-end)
   e cole a URL em `assets/js/main.js`, no topo:
   ```js
@@ -60,8 +61,9 @@ servidor para mandar e-mail, então:
 
 - **Cores:** variáveis no começo de `style.css` (`--azul-escuro`, `--azul`, etc.).
 - **Textos:** direto no `index.html` (cada seção está marcada com um comentário).
-- **Links do menu:** no original todos apontam para `#`. As seções já têm `id`
-  (`#sobre`, `#modulos`, `#relatorios`, `#solicitar-acesso`) se quiser ligar o menu a elas.
+- **Links do menu:** levam às seções da página (`#sobre`, `#modulos`, `#relatorios`); "Solicitar Acesso" abre o formulário.
+- **Galeria de módulos:** salve a imagem em `assets/img/modulos` e inclua uma linha em `assets/js/modulos.js`.
+- **"Por que o SIGRE":** cada `<details>` do `index.html` é um item que abre e fecha.
 - **Redes sociais:** troque o `href="#"` dos ícones de Facebook/Instagram no rodapé.
 
 ## Sobre o código original
