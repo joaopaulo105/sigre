@@ -6,7 +6,7 @@ import { useToast } from '../../context/toast';
 import { db, useDB } from '../../lib/db';
 import { useAba } from '../../lib/hooks';
 import { brl, dataBR, hoje } from '../../lib/format';
-import { balanceado, contasSemRelacionamento, encerrarExercicio, excluirEncerramento, resultadoPeriodo } from '../../lib/contabil';
+import { balanceado, contaDoResultado, contasSemRelacionamento, encerrarExercicio, excluirEncerramento, foraDoFechamento, refazerEncerramento, resultadoPeriodo } from '../../lib/contabil';
 import { Aviso, Badge, Button, Card, Field, Input, Progresso, Select, Tabs, cx } from '../../components/ui';
 import { DataTable } from '../../components/DataTable';
 import { useConfirmar } from '../../components/Modal';
@@ -141,8 +141,7 @@ function AbaEncerramento({ escolaId }: { escolaId: string }) {
     setAno(a); setData(a ? `${a}-12-31` : '');
     if (a) {
       const r = resultadoPeriodo(escolaId, `${a}-01-01`, `${a}-12-31`);
-      const analitica = (c: (typeof contas)[number]) => c.tipo === 'Analítica' && c.ativo;
-      const sugerida = (r.resultado < 0 && contas.find((c) => analitica(c) && c.contaDeficit)) || contas.find((c) => c.codigo === '2.3.1.1.0002') || contas.find((c) => analitica(c) && c.codigo.startsWith('2.3'));
+      const sugerida = contaDoResultado(r.resultado);
       if (sugerida && !conta) setConta(sugerida.id);
     }
   }
@@ -160,6 +159,11 @@ function AbaEncerramento({ escolaId }: { escolaId: string }) {
     toast(`Exercício ${ano} encerrado!`, 'sucesso', `Resultado de ${brl(res.resultado)} transferido para ${c?.codigo}`);
     setAno(''); setData(''); setConta('');
   }
+  async function refazer(e: (typeof daEscola)[number]) {
+    if (!(await confirmar({ titulo: `Refazer encerramento de ${e.ano}`, mensagem: 'O fechamento será refeito com os lançamentos atuais do ano, na mesma data. Se o resultado mudou de superávit para déficit, a conta de fechamento também muda.', confirmar: 'Refazer', perigo: false }))) return;
+    refazerEncerramento(e.id);
+    toast(`Encerramento de ${e.ano} refeito`);
+  }
   async function excluir(id: string, a: number) {
     if (!(await confirmar({ titulo: 'Excluir encerramento', mensagem: <>O lançamento de fechamento de <b>{a}</b> será excluído e as contas de resultado voltam a mostrar os saldos do ano.</>, confirmar: 'Excluir' }))) return;
     excluirEncerramento(id);
@@ -167,7 +171,7 @@ function AbaEncerramento({ escolaId }: { escolaId: string }) {
   }
   return (
     <Card title="Encerramento do Exercício">
-      <Aviso tipo="warn" className="mb-4">O encerramento do exercício é um processo irreversível que apura o resultado do período e zera as contas de resultado (receitas e despesas). Certifique-se de que todos os lançamentos do período foram registrados corretamente.</Aviso>
+      <Aviso tipo="warn" className="mb-4">O encerramento apura o resultado do ano e zera as contas de receitas e despesas. Depois dele, o sistema não aceita criar, alterar ou excluir lançamentos daquele ano. Confira antes se tudo foi registrado.</Aviso>
       {pode('contabilidade', 'editar') && <>
         <div className="grid gap-3 md:grid-cols-3">
           <Field label="Ano do Exercício" hint={daEscola.length ? `Anos já encerrados não aparecem na lista (${daEscola.map((e) => e.ano).join(', ')}).` : undefined}><Select value={ano} onChange={(e) => escolherAno(e.target.value)} placeholder="Selecione o ano">{anos.map((a) => <option key={a} value={a}>{a}</option>)}</Select></Field>
@@ -184,7 +188,12 @@ function AbaEncerramento({ escolaId }: { escolaId: string }) {
           { chave: 'data', titulo: 'Data encerramento', render: (e) => dataBR(e.data) },
           { chave: 'conta', titulo: 'Conta para fechamento', render: (e) => { const c = contas.find((x) => x.id === e.contaId); return c ? `${c.codigo} – ${c.nome} (${c.contaDeficit ? 'Déficit' : 'Superávit'})` : '-'; } },
           { chave: 'lanc', titulo: 'Lançamento', render: (e) => { const l = db.achar('lancamentos', e.lancamentoId); return l ? `Nº ${l.numero}` : 'Sem movimento'; } },
-          { chave: 'acoes', titulo: 'Ações', alinhar: 'right', render: (e) => (pode('contabilidade', 'excluir') ? <Button size="sm" variant="danger" onClick={() => excluir(e.id, e.ano)}>Excluir</Button> : null) },
+          { chave: 'situacao', titulo: 'Situação', render: (e) => { const dif = foraDoFechamento(e); return Math.abs(dif) < 0.005 ? <Badge tone="green">Em dia</Badge> : <span title="Houve lançamentos no ano depois do encerramento"><Badge tone="yellow">Desatualizado: {brl(dif)}</Badge></span>; } },
+          { chave: 'acoes', titulo: 'Ações', alinhar: 'right', render: (e) => (
+            <div className="flex justify-end gap-2">
+              {pode('contabilidade', 'editar') && Math.abs(foraDoFechamento(e)) >= 0.005 && <Button size="sm" onClick={() => refazer(e)}>Refazer</Button>}
+              {pode('contabilidade', 'excluir') && <Button size="sm" variant="danger" onClick={() => excluir(e.id, e.ano)}>Excluir</Button>}
+            </div>) },
         ]} />
       </div>
     </Card>

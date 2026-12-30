@@ -100,9 +100,11 @@ export const StatusBadge = ({ s }: { s: string }) => <Badge tone={tomStatus(s)}>
 const campoBase = 'rounded-md border border-linha-forte bg-fundo px-3 py-2 text-sm text-texto placeholder:text-texto-3/80 focus:border-agua focus:outline-none focus:ring-2 focus:ring-agua/25 disabled:border-linha disabled:bg-painel-2 disabled:text-texto-3';
 /** Usa largura total, a menos que a tela informe uma largura própria (w-40, w-56...) */
 const campo = (className?: string) => cx(campoBase, !/(^|\s)(w-|min-w-|flex-1)/.test(className || '') && 'w-full', className);
-export const Input = forwardRef<HTMLInputElement, InputHTMLAttributes<HTMLInputElement>>(({ className, ...p }, ref) => <input ref={ref} {...p} className={campo(className)} />);
+/** Mesma altura para texto, data e lista, para os campos de uma linha ficarem alinhados */
+const altura = (className?: string) => !/(^|\s)(py-|h-)/.test(className || '') && 'h-[38px]';
+export const Input = forwardRef<HTMLInputElement, InputHTMLAttributes<HTMLInputElement>>(({ className, ...p }, ref) => <input ref={ref} {...p} className={cx(campo(className), altura(className))} />);
 export const Select = ({ className, children, placeholder, ...p }: SelectHTMLAttributes<HTMLSelectElement> & { placeholder?: string }) => (
-  <select {...p} className={cx(campo(className), 'pr-8')}>
+  <select {...p} className={cx(campo(className), altura(className), 'pr-8')}>
     {placeholder !== undefined && <option value="">{placeholder}</option>}
     {children}
   </select>

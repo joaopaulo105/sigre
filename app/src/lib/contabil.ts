@@ -1,7 +1,9 @@
 // Regras contábeis: lançamentos automáticos (partidas dobradas), saldos, relatórios e encerramento.
 import { db } from './db';
-import type { ContaContabil, ItemLanc, Lancamento } from './types';
-import { round2, soma, uid } from './format';
+import type { ContaContabil, Encerramento, ItemLanc, Lancamento } from './types';
+import { agoraISO, round2, soma, uid } from './format';
+import { ErroRegra } from './erros';
+import { autorAtual } from './autor';
 
 export const CONTAS_PADRAO = {
   caixa: '1.1.1.1.0001',
@@ -32,15 +34,58 @@ export const totalD = (l: { itens: ItemLanc[] }) => soma(l.itens.filter((i) => i
 export const totalC = (l: { itens: ItemLanc[] }) => soma(l.itens.filter((i) => i.natureza === 'C'), (i) => i.valor);
 export const balanceado = (l: { itens: ItemLanc[] }) => Math.abs(totalD(l) - totalC(l)) < 0.005 && totalD(l) > 0;
 
-const proximoNumero = () => db.lista('lancamentos').reduce((m, l) => Math.max(m, l.numero || 0), 0) + 1;
+/** Próximo número da escola. Conta também os excluídos: um número usado nunca volta a ser usado. */
+const proximoNumero = (escolaId: string) =>
+  [...db.lista('lancamentos'), ...db.lista('lancamentosExcluidos')].reduce((m, l) => (l.escolaId === escolaId ? Math.max(m, l.numero || 0) : m), 0) + 1;
+
+/** O exercício (ano) da data já foi encerrado para a escola? */
+export const anoEncerrado = (escolaId: string, data: string) => db.lista('encerramentos').some((e) => e.escolaId === escolaId && e.ano === +data.slice(0, 4));
+/** Impede lançar, alterar ou excluir em exercício encerrado (o fechamento ficaria diferente da DRE e do Balanço) */
+export function exigirAnoAberto(escolaId: string, ...datas: string[]) {
+  const data = datas.find((d) => d && anoEncerrado(escolaId, d));
+  if (data) throw new ErroRegra(`Exercício ${data.slice(0, 4)} encerrado`, 'Para mudar algo desse ano, exclua antes o encerramento em Contabilidade › Encerramento.');
+}
+
+const itensValidos = (itens: ItemLanc[]) => itens.filter((i) => i.contaId && i.valor > 0).map((i) => ({ ...i, id: i.id || uid(), valor: round2(i.valor) }));
 
 export function criarLancamento(d: Omit<Lancamento, 'id' | 'numero' | 'status'> & { status?: Lancamento['status'] }) {
-  const itens = d.itens.filter((i) => i.contaId && i.valor > 0).map((i) => ({ ...i, id: i.id || uid(), valor: round2(i.valor) }));
+  const itens = itensValidos(d.itens);
   if (!itens.length) return undefined;
-  return db.inserir('lancamentos', { ...d, itens, numero: proximoNumero(), status: d.status || 'Pendente' });
+  exigirAnoAberto(d.escolaId, d.data);
+  return db.inserir('lancamentos', { ...d, itens, numero: proximoNumero(d.escolaId), status: d.status || 'Pendente' });
 }
-export function removerLancamentosDaOrigem(tipo: string, id: string) {
-  db.remover('lancamentos', (l) => l.origem?.tipo === tipo && l.origem.id === id);
+/** Altera um lançamento mantendo o número dele */
+export function atualizarLancamento(id: string, patch: Partial<Pick<Lancamento, 'data' | 'historico' | 'itens' | 'status'>>) {
+  const l = db.achar('lancamentos', id);
+  if (!l) return;
+  exigirAnoAberto(l.escolaId, l.data, patch.data || l.data);
+  db.atualizar('lancamentos', id, patch);
+}
+/** Tira o lançamento da contabilidade e guarda em "Excluídos", com quem excluiu, quando e por quê */
+export function excluirLancamento(id: string, motivo: string) {
+  const l = db.achar('lancamentos', id);
+  if (!l) return;
+  exigirAnoAberto(l.escolaId, l.data);
+  db.transacao(() => {
+    db.inserir('lancamentosExcluidos', { ...l, excluidoEm: agoraISO(), excluidoPor: autorAtual(), motivo });
+    db.remover('lancamentos', id);
+  });
+}
+const daOrigem = (tipo: string, id: string) => db.lista('lancamentos').filter((l) => l.origem?.tipo === tipo && l.origem.id === id);
+export function removerLancamentosDaOrigem(tipo: string, id: string, motivo: string) {
+  daOrigem(tipo, id).forEach((l) => excluirLancamento(l.id, motivo));
+}
+const assinatura = (itens: ItemLanc[]) => itens.map((i) => `${i.contaId}|${i.natureza}|${round2(i.valor)}`).sort().join(';');
+/** Cria o lançamento automático de um documento ou, se já existir, atualiza o mesmo lançamento (o número não muda) */
+export function sincronizarLancamento(d: Omit<Lancamento, 'id' | 'numero' | 'status'> & { origem: NonNullable<Lancamento['origem']> }) {
+  const atual = daOrigem(d.origem.tipo, d.origem.id)[0];
+  if (!atual) return criarLancamento(d);
+  const itens = itensValidos(d.itens);
+  const mesmosValores = assinatura(itens) === assinatura(atual.itens);
+  if (mesmosValores && atual.data === d.data && atual.historico === d.historico && atual.origem?.rotulo === d.origem.rotulo) return atual;
+  exigirAnoAberto(d.escolaId, atual.data, d.data);
+  db.atualizar('lancamentos', atual.id, { data: d.data, historico: d.historico, origem: d.origem, itens: mesmosValores ? atual.itens : itens, status: mesmosValores ? atual.status : 'Pendente' });
+  return db.achar('lancamentos', atual.id);
 }
 export const D = (contaId: string, valor: number): ItemLanc => ({ id: uid(), contaId, natureza: 'D', valor });
 export const C = (contaId: string, valor: number): ItemLanc => ({ id: uid(), contaId, natureza: 'C', valor });
@@ -132,6 +177,7 @@ export function livroRazao(escolaId: string | undefined, contaId: string | 'toda
 // ---------- encerramento do exercício ----------
 export function encerrarExercicio(escolaId: string, ano: number, data: string, contaFechamentoId: string) {
   return db.transacao(() => {
+    exigirAnoAberto(escolaId, `${ano}-12-31`);
     const de = `${ano}-01-01`, ate = `${ano}-12-31`;
     const linhas = balancete(escolaId, de, ate, { ignorarEncerramento: true }).filter((l) => l.conta.tipo === 'Analítica' && ['4', '5', '6'].includes(l.conta.classe));
     const itens: ItemLanc[] = [];
@@ -152,7 +198,29 @@ export function excluirEncerramento(id: string) {
   const e = db.achar('encerramentos', id);
   if (!e) return;
   db.transacao(() => {
-    if (e.lancamentoId) db.remover('lancamentos', e.lancamentoId);
-    db.remover('encerramentos', id);
+    db.remover('encerramentos', id); // primeiro reabre o ano, depois exclui o lançamento de fechamento
+    if (e.lancamentoId) excluirLancamento(e.lancamentoId, `Encerramento de ${e.ano} excluído`);
+  });
+}
+/** Resultado do ano que ficou fora do fechamento (0 = fechamento em dia). Acontece em anos encerrados antes do bloqueio de lançamentos. */
+export function foraDoFechamento(e: Encerramento) {
+  const linhas = balancete(e.escolaId, `${e.ano}-01-01`, `${e.ano}-12-31`).filter((l) => l.conta.tipo === 'Analítica' && ['4', '5', '6'].includes(l.conta.classe));
+  return soma(linhas, (l) => l.creditos - l.debitos);
+}
+/** Conta que recebe o resultado do ano: a de déficit quando o resultado é negativo, senão a de superávit */
+export function contaDoResultado(resultado: number) {
+  const analiticas = db.lista('contasContabeis').filter((c) => c.tipo === 'Analítica' && c.ativo);
+  return (resultado < 0 && analiticas.find((c) => c.contaDeficit)) || analiticas.find((c) => c.codigo === CONTAS_PADRAO.superavit) || analiticas.find((c) => c.codigo.startsWith('2.3'));
+}
+/** Refaz o fechamento com os lançamentos atuais do ano. Se o superávit virou déficit (ou o contrário), troca a conta de fechamento. */
+export function refazerEncerramento(id: string) {
+  const e = db.achar('encerramentos', id);
+  if (!e) return;
+  db.transacao(() => {
+    excluirEncerramento(id);
+    const antes = contaPorId(e.contaId);
+    const padrao = !!antes && (antes.contaDeficit || antes.codigo === CONTAS_PADRAO.superavit);
+    const certa = padrao ? contaDoResultado(resultadoPeriodo(e.escolaId, `${e.ano}-01-01`, `${e.ano}-12-31`).resultado) : antes;
+    encerrarExercicio(e.escolaId, e.ano, e.data, certa?.id || e.contaId);
   });
 }

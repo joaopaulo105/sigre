@@ -1,36 +1,52 @@
 // Formulários de entrada: "Lançar Nota Fiscal" (manual) e "Importar XML NF-e".
-import { useMemo, useState } from 'react';
+import { useMemo, useState, type ReactNode } from 'react';
 import { FileText, Plus, Search, Trash2, Upload } from 'lucide-react';
 import { useAuth } from '../../context/auth';
 import { useToast } from '../../context/toast';
 import { db, useDB } from '../../lib/db';
 import { brl, digitos, hoje, lerArquivoTexto, round2, soma, uid } from '../../lib/format';
-import { fornecedorDaNFe, lancarNotaFiscal, lerXmlNFe, type NFeLida } from '../../lib/estoque';
-import { UNIDADES, type ItemNF } from '../../lib/types';
-import { Aviso, Button, Checkbox, Field, Input, Select, Textarea } from '../../components/ui';
+import { fornecedorDaNFe, lancarNotaFiscal, lerXmlNFe, motivoItemFora, permiteNFSemContrato, salvarVinculosItens, sugerirItemContrato, type NFeLida } from '../../lib/estoque';
+import { contratoIncompleto, contratosParaNota } from '../../lib/planejamento';
+import { UNIDADES, type Contrato, type ItemNF } from '../../lib/types';
+import { Aviso, Badge, Button, Checkbox, Field, Input, Select, Textarea } from '../../components/ui';
+import { InputMoeda } from '../../components/InputMoeda';
 import { Modal, RodapeForm } from '../../components/Modal';
 import { FileDrop } from '../../components/FileDrop';
 
 function useOpcoes() {
-  const { doEscopo } = useAuth();
+  const { escolaId } = useAuth();
   const contratos = useDB((s) => s.contratos);
   const tiposDespesa = useDB((s) => s.tiposDespesa);
   const tiposAplicacao = useDB((s) => s.tiposAplicacao);
-  const H = hoje();
+  useDB((s) => s.escolas);
   return {
-    contratos: doEscopo(contratos).filter((c) => c.inicioVigencia <= H && c.fimVigencia >= H),
+    contratos: contratosParaNota(contratos, escolaId), incompletos: contratos.filter((c) => c.escolaId === escolaId && contratoIncompleto(c)),
+    livre: permiteNFSemContrato(escolaId),
     tiposDespesa: tiposDespesa.filter((t) => t.ativo), tiposAplicacao: tiposAplicacao.filter((t) => t.ativo),
   };
 }
-function CamposFinanceiros({ v, set, erros }: { v: { contratoId: string; tipoDespesaId: string; tipoAplicacaoId: string }; set: (k: 'contratoId' | 'tipoDespesaId' | 'tipoAplicacaoId', val: string) => void; erros: Record<string, string> }) {
+/** "Contrato 015/2026 • ATA005 • Cooperativa Agro do Norte • vigente até 31/03/2027" */
+function descricaoContrato(c: Contrato) {
+  const forns = [...new Set(c.itens.map((i) => db.achar('fornecedores', i.fornecedorId)?.razaoSocial).filter(Boolean))];
+  const forn = forns.length > 1 ? `${forns[0]} e mais ${forns.length - 1}` : forns[0];
+  return [`Contrato ${c.numero}`, db.achar('atas', c.ataId)?.nome, forn, `vigente até ${c.fimVigencia.split('-').reverse().join('/')}`].filter(Boolean).join(' • ');
+}
+function CamposFinanceiros({ v, set, erros, depoisDoContrato }: { v: { contratoId: string; tipoDespesaId: string; tipoAplicacaoId: string }; set: (k: 'contratoId' | 'tipoDespesaId' | 'tipoAplicacaoId', val: string) => void; erros: Record<string, string>; depoisDoContrato?: ReactNode }) {
   const o = useOpcoes();
   return (
     <>
-      <Field label="Vincular a Contrato Vigente" required error={erros.contratoId} hint="Selecione um contrato vigente para vincular esta nota fiscal (obrigatório)">
-        <Select value={v.contratoId} onChange={(e) => set('contratoId', e.target.value)} placeholder="Selecione um contrato *">
-          {o.contratos.map((c) => <option key={c.id} value={c.id}>Contrato {c.numero} • vigente até {c.fimVigencia.split('-').reverse().join('/')}</option>)}
+      <Field label="Vincular Contrato Vigente" required={!o.livre} error={erros.contratoId}
+        hint={o.livre ? 'Opcional: esta escola permite nota fiscal sem contrato' : 'Selecione um contrato vigente para vincular esta nota fiscal (obrigatório)'}>
+        <Select value={v.contratoId} onChange={(e) => set('contratoId', e.target.value)} placeholder={o.contratos.length ? `Selecione um contrato${o.livre ? '' : ' *'}` : 'Nenhum contrato vigente e completo'}>
+          {o.contratos.map((c) => <option key={c.id} value={c.id}>{descricaoContrato(c)}</option>)}
         </Select>
       </Field>
+      {o.incompletos.length > 0 && (
+        <Aviso tipo="warn">
+          {o.incompletos.length === 1 ? 'Há 1 contrato que ainda não aparece' : `Há ${o.incompletos.length} contratos que ainda não aparecem`} aqui porque falta completar: {o.incompletos.map((c) => db.achar('atas', c.ataId)?.nome || c.numero || 'sem ATA').join(', ')}. Complete em Contratos.
+        </Aviso>
+      )}
+      {depoisDoContrato}
       <div className="grid gap-3 sm:grid-cols-2">
         <Field label="Tipo de Despesa" required error={erros.tipoDespesaId} hint="Categoria da despesa (obrigatório)">
           <Select value={v.tipoDespesaId} onChange={(e) => set('tipoDespesaId', e.target.value)} placeholder="Selecione o tipo de despesa *">{o.tiposDespesa.map((t) => <option key={t.id} value={t.id}>{t.nome}</option>)}</Select>
@@ -80,7 +96,14 @@ export function LancarNotaModal({ aberto, onFechar }: { aberto: boolean; onFecha
     if (!(+v.valorProdutos > 0)) e.valorProdutos = 'Informe o valor dos produtos';
     if (!itens.some((i) => i.produtoId && i.quantidade > 0)) e.itens = 'Adicione ao menos um item com produto e quantidade';
     if (!v.programacao) e.programacao = 'Informe a data da programação financeira';
-    if (!v.contratoId) e.contratoId = 'Selecione um contrato vigente';
+    if (!permiteNFSemContrato(escolaId)) {
+      const c = contratos.find((x) => x.id === v.contratoId);
+      if (!c) e.contratoId = 'Selecione um contrato vigente';
+      else {
+        const fora = itens.filter((i) => i.produtoId && i.quantidade > 0).map((i) => ({ i, motivo: motivoItemFora(c, i.produtoId) })).filter((x) => x.motivo);
+        if (fora.length) e.itens = `Item não permitido: ${fora.map((x) => `${prods.find((p) => p.id === x.i.produtoId)?.nome} (${x.motivo})`).join(', ')}`;
+      }
+    }
     if (!v.tipoDespesaId) e.tipoDespesaId = 'Selecione o tipo de despesa';
     if (!v.tipoAplicacaoId) e.tipoAplicacaoId = 'Selecione o tipo de aplicação';
     if (db.lista('notasFiscais').some((n) => n.fornecedorId === v.fornecedorId && n.numero === v.numero.trim())) e.numero = 'Esta nota já foi lançada para este fornecedor';
@@ -89,7 +112,7 @@ export function LancarNotaModal({ aberto, onFechar }: { aberto: boolean; onFecha
     lancarNotaFiscal({
       escolaId, fornecedorId: v.fornecedorId, numero: v.numero.trim(), dataEmissao: v.dataEmissao, dataLancamento: v.dataLancamento || hoje(),
       valorTotal: +v.valorTotal, valorProdutos: +v.valorProdutos, itens: itens.filter((i) => i.produtoId && i.quantidade > 0).map((i) => ({ ...i, nome: prods.find((p) => p.id === i.produtoId)?.nome || i.nome })),
-      programacaoFinanceira: v.programacao, contratoId: v.contratoId, tipoDespesaId: v.tipoDespesaId, tipoAplicacaoId: v.tipoAplicacaoId, observacoes: v.observacoes, origem: 'Manual',
+      programacaoFinanceira: v.programacao, contratoId: v.contratoId || undefined, tipoDespesaId: v.tipoDespesaId, tipoAplicacaoId: v.tipoAplicacaoId, observacoes: v.observacoes, origem: 'Manual',
     }, { criarConta: true });
     toast('Nota fiscal cadastrada com sucesso!', 'sucesso', 'Itens adicionados ao estoque e conta a pagar criada');
     fechar();
@@ -112,8 +135,8 @@ export function LancarNotaModal({ aberto, onFechar }: { aberto: boolean; onFecha
       </div>
       <h3 className="mb-2 text-sm font-bold text-navy-900">Totais da Nota</h3>
       <div className="mb-4 grid gap-3 sm:grid-cols-2">
-        <Field label="Valor Total" required error={erros.valorTotal}><Input type="number" step="0.01" min="0" value={v.valorTotal} onChange={(e) => set('valorTotal', e.target.value)} placeholder="R$ 0,00" /></Field>
-        <Field label="Valor dos Produtos" required error={erros.valorProdutos}><Input type="number" step="0.01" min="0" value={v.valorProdutos} onChange={(e) => set('valorProdutos', e.target.value)} placeholder="R$ 0,00" /></Field>
+        <Field label="Valor Total" required error={erros.valorTotal}><InputMoeda value={v.valorTotal} onValor={(x) => set('valorTotal', x)} /></Field>
+        <Field label="Valor dos Produtos" required error={erros.valorProdutos}><InputMoeda value={v.valorProdutos} onValor={(x) => set('valorProdutos', x)} /></Field>
       </div>
       <div className="mb-2 flex items-center justify-between">
         <h3 className="text-sm font-bold text-navy-900">Itens da Nota</h3>
@@ -131,7 +154,7 @@ export function LancarNotaModal({ aberto, onFechar }: { aberto: boolean; onFecha
                 <td className="p-1.5"><Select className="min-w-[180px]" value={i.produtoId} onChange={(e) => { const p = prods.find((x) => x.id === e.target.value); altItem(i.id, { produtoId: e.target.value, nome: p?.nome || '', codigo: p?.codigo || '', unidade: p?.unidade || i.unidade }); }} placeholder="Selecione o produto">{prods.map((p) => <option key={p.id} value={p.id}>{p.nome}</option>)}</Select></td>
                 <td className="p-1.5"><Select className="min-w-[90px]" value={i.unidade} onChange={(e) => altItem(i.id, { unidade: e.target.value })}>{UNIDADES.map(([c]) => <option key={c}>{c}</option>)}</Select></td>
                 <td className="p-1.5"><Input className="min-w-[80px]" type="number" min="0" step="0.01" value={i.quantidade} onChange={(e) => altItem(i.id, { quantidade: +e.target.value })} /></td>
-                <td className="p-1.5"><Input className="min-w-[100px]" type="number" min="0" step="0.01" value={i.valorUnitario} onChange={(e) => altItem(i.id, { valorUnitario: +e.target.value })} /></td>
+                <td className="p-1.5"><InputMoeda zeroVazio className="min-w-[100px]" value={i.valorUnitario} onValor={(x) => altItem(i.id, { valorUnitario: +x })} /></td>
                 <td className="p-1.5"><Input className="min-w-[100px]" value={brl(i.quantidade * i.valorUnitario)} disabled /></td>
                 <td className="p-1.5 text-center"><button type="button" aria-label="Remover item" onClick={() => setItens(itens.length > 1 ? itens.filter((x) => x.id !== i.id) : [novoItem()])} className="text-danger hover:text-danger-dark"><Trash2 size={14} /></button></td>
               </tr>
@@ -168,12 +191,30 @@ export function ImportarXmlModal({ aberto, onFechar }: { aberto: boolean; onFech
   const [criarConta, setCriarConta] = useState(true);
   const [v, setV] = useState({ programacao: '', contratoId: '', tipoDespesaId: '', tipoAplicacaoId: '' });
   const [erros, setErros] = useState<Record<string, string>>({});
-  const fechar = () => { setNfe(null); setArquivo(''); setBusca(''); setResultadoBusca(null); setErros({}); setV({ programacao: '', contratoId: '', tipoDespesaId: '', tipoAplicacaoId: '' }); onFechar(); };
+  const fechar = () => { setNfe(null); setEscolhas({}); setArquivo(''); setBusca(''); setResultadoBusca(null); setErros({}); setV({ programacao: '', contratoId: '', tipoDespesaId: '', tipoAplicacaoId: '' }); onFechar(); };
+  const contratos = useDB((s) => s.contratos);
+  useDB((s) => s.vinculosItemNF);
+  const livre = permiteNFSemContrato(escolaId);
+  const contrato = contratos.find((c) => c.id === v.contratoId);
+  /** Produto do contrato ligado a cada item da nota: o que o usuário escolheu ou a sugestão do sistema */
+  const [escolhas, setEscolhas] = useState<Record<number, string>>({});
+  const ligacoes = useMemo(() => (nfe?.itens || []).map((i, k) => {
+    if (!contrato) return { produtoId: '', sugerido: false };
+    if (k in escolhas) return { produtoId: escolhas[k], sugerido: false };
+    const s = sugerirItemContrato(escolaId, nfe!.emitente.cnpj, i, contrato.itens);
+    return { produtoId: s?.produtoId || '', sugerido: !!s?.produtoId };
+  }), [nfe, contrato, escolhas, escolaId]);
+  const fornecedorDaNota = nfe ? db.lista('fornecedores').find((f) => f.escolaId === escolaId && digitos(f.cnpj) === digitos(nfe.emitente.cnpj)) : undefined;
+  const outroFornecedor = !!contrato && !!nfe && !contrato.itens.some((i) => i.fornecedorId === fornecedorDaNota?.id);
   const duplicada = useMemo(() => nfe && notas.find((n) => (nfe.chave && n.chave === nfe.chave)), [nfe, notas]);
   async function ler(f: File) {
     try {
       const lida = lerXmlNFe(await lerArquivoTexto(f));
-      setNfe(lida); setArquivo(f.name); setErros({});
+      setNfe(lida); setEscolhas({}); setArquivo(f.name); setErros({});
+      // Se só um contrato vigente é deste fornecedor, já vem selecionado
+      const forn = db.lista('fornecedores').find((x) => x.escolaId === escolaId && digitos(x.cnpj) === digitos(lida.emitente.cnpj));
+      const doForn = forn ? contratosParaNota(db.lista('contratos'), escolaId).filter((c) => c.itens.some((i) => i.fornecedorId === forn.id)) : [];
+      setV((x) => ({ ...x, contratoId: doForn.length === 1 ? doForn[0].id : '' }));
     } catch (e) {
       toast((e as Error).message || 'Não foi possível ler o XML', 'erro');
     }
@@ -188,7 +229,13 @@ export function ImportarXmlModal({ aberto, onFechar }: { aberto: boolean; onFech
     const e: Record<string, string> = {};
     if (!nfe) e.arquivo = 'Selecione o arquivo XML';
     if (criarConta && !v.programacao) e.programacao = 'Informe a data de programação financeira';
-    if (!v.contratoId) e.contratoId = 'Selecione um contrato vigente';
+    if (!livre) {
+      if (!contrato) e.contratoId = 'Selecione um contrato vigente';
+      else if (nfe) {
+        const fora = nfe.itens.filter((_, k) => motivoItemFora(contrato, ligacoes[k].produtoId));
+        if (fora.length) e.itens = `A importação não é permitida com itens fora da ATA e do contrato: ${fora.map((i) => i.nome).join(', ')}.`;
+      }
+    }
     if (!v.tipoDespesaId) e.tipoDespesaId = 'Selecione o tipo de despesa';
     if (!v.tipoAplicacaoId) e.tipoAplicacaoId = 'Selecione o tipo de aplicação';
     setErros(e);
@@ -199,10 +246,11 @@ export function ImportarXmlModal({ aberto, onFechar }: { aberto: boolean; onFech
       lancarNotaFiscal({
         escolaId, fornecedorId, numero: nfe.numero, serie: nfe.serie, chave: nfe.chave, dataEmissao: nfe.dataEmissao, dataLancamento: hoje(),
         valorTotal: nfe.valorTotal, valorProdutos: nfe.valorProdutos,
-        itens: nfe.itens.map((i) => ({ id: uid(), codigo: i.codigo, nome: i.nome, unidade: i.unidade, quantidade: i.quantidade, valorUnitario: i.valorUnitario })),
-        programacaoFinanceira: criarConta ? v.programacao : undefined, contratoId: v.contratoId, tipoDespesaId: v.tipoDespesaId, tipoAplicacaoId: v.tipoAplicacaoId,
+        itens: nfe.itens.map((i, k) => ({ id: uid(), produtoId: ligacoes[k].produtoId || undefined, codigo: i.codigo, nome: i.nome, unidade: i.unidade, quantidade: i.quantidade, valorUnitario: i.valorUnitario })),
+        programacaoFinanceira: criarConta ? v.programacao : undefined, contratoId: v.contratoId || undefined, tipoDespesaId: v.tipoDespesaId, tipoAplicacaoId: v.tipoAplicacaoId,
         observacoes: nfe.infCpl, origem: 'XML',
       }, { criarConta });
+      salvarVinculosItens(escolaId, nfe.emitente.cnpj, nfe.itens.map((i, k) => ({ codigo: i.codigo, nome: i.nome, produtoId: ligacoes[k].produtoId })));
     });
     toast('XML importado com sucesso!', 'sucesso', `NF ${nfe.numero} • ${nfe.itens.length} item(ns) no estoque`);
     fechar();
@@ -238,7 +286,29 @@ export function ImportarXmlModal({ aberto, onFechar }: { aberto: boolean; onFech
             </Field>
           )}
         </div>
-        <CamposFinanceiros v={v} set={(k, val) => setV({ ...v, [k]: val })} erros={erros} />
+        <CamposFinanceiros v={v} erros={erros} set={(k, val) => { if (k === 'contratoId') setEscolhas({}); setV({ ...v, [k]: val }); }} depoisDoContrato={nfe && contrato && (
+          <div className="rounded-md border border-gray-200 p-3" data-ajuda="ligar-itens">
+            <p className="text-sm font-semibold text-texto">Itens da nota x contrato</p>
+            <p className="mb-2 text-[11px] text-texto-3">Confira a que produto do contrato corresponde cada item da nota. {livre ? 'Itens sem ligação entram como produto novo.' : 'Itens fora da ATA e do contrato impedem a importação.'}</p>
+            {outroFornecedor && <Aviso tipo="warn" className="mb-2">O emitente da nota não é fornecedor de nenhum item deste contrato. Confira se o contrato está certo.</Aviso>}
+            <div className="space-y-2">
+              {nfe.itens.map((i, k) => {
+                const { produtoId, sugerido } = ligacoes[k];
+                const motivo = motivoItemFora(contrato, produtoId);
+                return (
+                  <div key={k} className="grid items-center gap-2 sm:grid-cols-[1fr_1fr_110px]">
+                    <span className="text-xs text-texto">{i.nome} <span className="text-texto-3">({i.quantidade} {i.unidade})</span></span>
+                    <Select aria-label={`Produto do contrato para ${i.nome}`} className="w-full py-1.5 text-xs" value={produtoId} onChange={(e) => setEscolhas({ ...escolhas, [k]: e.target.value })} placeholder="Não está no contrato">
+                      {contrato.itens.filter((x) => x.produtoId).map((x) => <option key={x.id} value={x.produtoId}>{x.nome} ({x.unidade})</option>)}
+                    </Select>
+                    <span>{motivo ? <Badge tone={livre ? 'yellow' : 'red'}>{produtoId ? 'Fora da ATA' : 'Sem ligação'}</Badge> : <Badge tone="green">{sugerido ? 'Sugerido' : 'Ligado'}</Badge>}</span>
+                  </div>
+                );
+              })}
+            </div>
+            {erros.itens && <p className="mt-2 text-[11px] text-danger">{erros.itens}</p>}
+          </div>
+        )} />
       </div>
     </Modal>
   );

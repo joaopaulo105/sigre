@@ -5,10 +5,12 @@ import { useAuth } from '../../context/auth';
 import { useToast } from '../../context/toast';
 import { db, useDB } from '../../lib/db';
 import { contem, dataBR, dataHoraBR } from '../../lib/format';
-import type { Usuario } from '../../lib/types';
+import { matrizCompleta } from '../../lib/perms';
+import type { PermModulo, Usuario } from '../../lib/types';
 import { Acoes, Badge, Button, Card, Checkbox, Field, Input, Select } from '../../components/ui';
 import { DataTable } from '../../components/DataTable';
 import { Modal, RodapeForm, useConfirmar } from '../../components/Modal';
+import { MatrizAcessos } from './MatrizAcessos';
 
 export function AbaUsuarios() {
   const { perfil, usuario, escolasIds } = useAuth();
@@ -50,7 +52,8 @@ export function AbaUsuarios() {
         { chave: 'nome', titulo: 'Nome', ordenavel: true, render: (u) => <span className="font-medium text-gray-800">{u.nome}{u.id === usuario?.id && <Badge tone="blue" className="ml-2">você</Badge>}</span> },
         { chave: 'matricula', titulo: 'Matrícula', render: (u) => u.matricula || 'N/A' },
         { chave: 'email', titulo: 'E-mail', ordenavel: true },
-        { chave: 'perfil', titulo: 'Perfil', render: (u) => <Badge tone="gray">{u.perfil}</Badge> },
+        { chave: 'escola', titulo: 'Escola / Central', render: (u) => <span className="text-xs">{u.escolaId ? escolas.find((e) => e.id === u.escolaId)?.nome || '-' : u.centralId ? db.achar('centrais', u.centralId)?.nome || '-' : 'Todas as escolas'}</span> },
+        { chave: 'perfil', titulo: 'Perfil', render: (u) => <span className="inline-flex flex-wrap gap-1"><Badge tone="gray">{u.perfil}</Badge>{u.permissoes && <Badge tone="purple">Acessos próprios</Badge>}</span> },
         { chave: 'ativo', titulo: 'Status', render: (u) => <Badge tone={u.ativo ? 'green' : 'red'}>{u.ativo ? 'Ativo' : 'Inativo'}</Badge> },
         { chave: 'acoes', titulo: 'Ações', alinhar: 'center', render: (u) => <Acoes onVer={() => setVer(u)} onEditar={gerencia || u.id === usuario?.id ? () => setForm({ u }) : undefined} onExcluir={gerencia ? () => excluir(u) : undefined} /> },
       ]} />
@@ -80,6 +83,7 @@ function DetalhesUsuario({ u, onFechar, onEditar }: { u: Usuario; onFechar: () =
       </Secao>
       <Secao icone={<ShieldCheck size={14} />} titulo="Perfil e Permissões">
         <div><p className="mb-1 text-[11px] text-gray-500">Perfil</p><Badge tone="gray">{u.perfil}</Badge>{p && <p className="mt-1 text-[11px] text-gray-500">{p.nome} • Nível {p.nivel} • Escopo: {p.escopo}</p>}</div>
+        <Valor rotulo="Acessos">{u.permissoes ? 'Próprios deste usuário' : 'Os do perfil'}</Valor>
         <Valor rotulo="Data de Criação">{dataBR(u.criadoEm?.slice(0, 10))}</Valor>
       </Secao>
       <Secao icone={<Link2 size={14} />} titulo="Vinculações">
@@ -104,7 +108,10 @@ function FormUsuario({ u, onFechar }: { u?: Usuario; onFechar: () => void }) {
   const gerencia = master || !!meuPerfil?.criarUsuarios;
   const proprio = u?.id === eu?.id;
   const [v, setV] = useState({ nome: u?.nome || '', email: u?.email || '', matricula: u?.matricula || '', senha: '', perfil: u?.perfil || '', escolaId: u?.escolaId || (meuPerfil?.escopo === 'school' ? escolasIds[0] : '') || '', centralId: u?.centralId || '', ativo: u ? u.ativo : true });
+  const [permissoes, setPermissoes] = useState<Record<string, PermModulo> | undefined>(u?.permissoes && matrizCompleta(u.permissoes));
   const [erros, setErros] = useState<Record<string, string>>({});
+  const doPerfil = (chave: string) => matrizCompleta(perfis.find((p) => p.chave === chave)?.modulos);
+  const podePersonalizar = gerencia && !proprio && !!v.perfil && v.perfil !== 'administrador_master';
   // Só pode atribuir perfis do mesmo nível ou abaixo (o master atribui qualquer um)
   const atribuiveis = perfis.filter((p) => p.ativo && (master || (p.chave !== 'administrador_master' && p.nivel >= (meuPerfil?.nivel || 0))));
   const escopo = perfis.find((p) => p.chave === v.perfil)?.escopo;
@@ -124,6 +131,7 @@ function FormUsuario({ u, onFechar }: { u?: Usuario; onFechar: () => void }) {
     const dados: Partial<Usuario> = {
       nome: v.nome.trim(), email: v.email.trim().toLowerCase(), matricula: v.matricula.trim(), perfil: v.perfil, ativo: proprio ? true : v.ativo,
       escolaId: escopo === 'school' || escopo === 'default' ? v.escolaId : undefined, centralId: escopo === 'purchasing_center' ? v.centralId : undefined,
+      permissoes: v.perfil === 'administrador_master' ? undefined : permissoes,
     };
     if (v.senha) dados.senha = v.senha;
     if (u) db.atualizar('usuarios', u.id, dados);
@@ -132,14 +140,14 @@ function FormUsuario({ u, onFechar }: { u?: Usuario; onFechar: () => void }) {
     onFechar();
   }
   return (
-    <Modal aberto onFechar={onFechar} titulo={u ? 'Editar Usuário' : 'Novo Usuário'} icone={u ? <Pencil size={15} /> : <UserPlus size={16} />} rodape={<RodapeForm onCancelar={onFechar} onSalvar={salvar} salvarTexto={u ? 'Salvar' : 'Criar Usuário'} />}>
+    <Modal aberto onFechar={onFechar} titulo={u ? 'Editar Usuário' : 'Novo Usuário'} icone={u ? <Pencil size={15} /> : <UserPlus size={16} />} tamanho={permissoes ? 'lg' : 'md'} rodape={<RodapeForm onCancelar={onFechar} onSalvar={salvar} salvarTexto={u ? 'Salvar' : 'Criar Usuário'} />}>
       <div className="grid gap-3 sm:grid-cols-2">
         <Field label="Nome Completo" required error={erros.nome}><Input value={v.nome} onChange={(e) => setV({ ...v, nome: e.target.value })} /></Field>
         <Field label="E-mail" required error={erros.email}><Input type="email" value={v.email} onChange={(e) => setV({ ...v, email: e.target.value })} /></Field>
         <Field label="Matrícula"><Input value={v.matricula} onChange={(e) => setV({ ...v, matricula: e.target.value })} /></Field>
         <Field label={u ? 'Nova senha' : 'Senha'} required={!u} error={erros.senha} hint={u ? 'Deixe em branco para manter a senha atual' : 'Mínimo de 6 caracteres'}><Input type="password" autoComplete="new-password" value={v.senha} onChange={(e) => setV({ ...v, senha: e.target.value })} /></Field>
         <Field label="Perfil" required error={erros.perfil} hint={!gerencia ? 'Somente perfis com permissão de criar usuários podem alterar o perfil' : undefined}>
-          <Select value={v.perfil} disabled={!gerencia || proprio} onChange={(e) => setV({ ...v, perfil: e.target.value })} placeholder="Selecione o perfil">{(gerencia ? atribuiveis : perfis.filter((p) => p.chave === v.perfil)).map((p) => <option key={p.id} value={p.chave}>{p.nome} ({p.chave})</option>)}</Select>
+          <Select value={v.perfil} disabled={!gerencia || proprio} onChange={(e) => { setV({ ...v, perfil: e.target.value }); if (permissoes) setPermissoes(doPerfil(e.target.value)); }} placeholder="Selecione o perfil">{(gerencia ? atribuiveis : perfis.filter((p) => p.chave === v.perfil)).map((p) => <option key={p.id} value={p.chave}>{p.nome} ({p.chave})</option>)}</Select>
         </Field>
         {(escopo === 'school' || escopo === 'default') && (
           <Field label="Escola" required error={erros.escolaId}><Select value={v.escolaId} disabled={!gerencia} onChange={(e) => setV({ ...v, escolaId: e.target.value })} placeholder="Selecione a escola">{escolasPermitidas.map((x) => <option key={x.id} value={x.id}>{x.nome}</option>)}</Select></Field>
@@ -149,6 +157,12 @@ function FormUsuario({ u, onFechar }: { u?: Usuario; onFechar: () => void }) {
         )}
         {escopo === 'global' && <p className="flex items-center gap-1 self-end pb-2 text-xs text-gray-500"><Info size={12} />Perfil com acesso a todas as escolas</p>}
       </div>
+      {podePersonalizar && (
+        <div className="mt-4 border-t border-gray-200 pt-3">
+          <Checkbox label="Definir acessos próprios para este usuário" hint="Desmarcado, valem os acessos do perfil. Marcado, só este login muda." checked={!!permissoes} onChange={(c) => setPermissoes(c ? doPerfil(v.perfil) : undefined)} />
+          {permissoes && <div className="mt-3"><MatrizAcessos matriz={permissoes} onChange={setPermissoes} limite={master ? undefined : meuPerfil} /></div>}
+        </div>
+      )}
       {!proprio && gerencia && <div className="mt-3"><Checkbox label="Usuário ativo" hint="Usuários inativos não conseguem entrar no sistema" checked={v.ativo} onChange={(c) => setV({ ...v, ativo: c })} /></div>}
     </Modal>
   );

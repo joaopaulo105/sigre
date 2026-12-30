@@ -4,11 +4,11 @@ import { CalendarDays, CircleCheck, Eye, FileSpreadsheet, Plus, Search, Tag, Tre
 import { useAuth } from '../../context/auth';
 import { useToast } from '../../context/toast';
 import { db, useDB } from '../../lib/db';
-import { addDias, brl, contem, dataBR, dataHoraBR, dentro, hoje, round2, semAcento, soma } from '../../lib/format';
+import { addDias, brl, contem, dataBR, dataHoraBR, dentro, hoje, num, round2, semAcento, soma } from '../../lib/format';
 import { nomeConta, saldoConta, saldoRestante, statusConta, valorAssinado } from '../../lib/financeiro';
 import { dataArquivo, exportarExcel } from '../../lib/arquivos';
 import type { TipoAplicacao, TipoDespesa, TipoRecurso } from '../../lib/types';
-import { Acoes, Badge, Button, Card, Checkbox, Field, Filtros, Input, Select, StatCard, Textarea, Vazio, cx } from '../../components/ui';
+import { Acoes, Aviso, Badge, Button, Card, Checkbox, Field, Filtros, Input, Select, StatCard, Textarea, Vazio, cx } from '../../components/ui';
 import { DataTable } from '../../components/DataTable';
 import { BlocoDetalhes, Detalhe, Modal, RodapeForm, useConfirmar } from '../../components/Modal';
 
@@ -214,9 +214,31 @@ export function AbaRelatorio() {
   const tiposRecurso = useDB((s) => s.tiposRecurso);
   const aplicacoes = useDB((s) => s.tiposAplicacao);
   const [v, setV] = useState({ de: '', ate: '', custeio: '', capital: '' });
+  const [pct, setPct] = useState({ custeio: '', capital: '' }); // texto digitado nos campos de %
   const [sel, setSel] = useState<string[]>([]);
   const [escolher, setEscolher] = useState(false);
   const nomeAp = (id?: string) => aplicacoes.find((a) => a.id === id)?.nome || '';
+  const contasB = useDB((s) => s.contasBancarias);
+  const transacoes = useDB((s) => s.transacoes);
+  /** Rendimento de aplicação recebido no período, nos tipos de recurso do relatório */
+  const rendimento = useMemo(() => {
+    const ids = new Set(doEscopo(contasB).filter((c) => !escolaId || c.escolaId === escolaId).map((c) => c.id));
+    const deRendimento = new Set(tiposRecurso.filter((t) => t.recursoAplicacao && (!sel.length || sel.includes(t.id))).map((t) => t.id));
+    return soma(transacoes.filter((t) => t.tipo === 'Crédito' && ids.has(t.contaBancariaId) && deRendimento.has(t.tipoRecursoId || '') && dentro(t.data, v.de, v.ate)), (t) => t.valor);
+  }, [contasB, transacoes, tiposRecurso, sel, v.de, v.ate, escolaId, doEscopo]);
+  const temRateio = v.custeio !== '' && v.capital !== '';
+  const parteCusteio = temRateio ? round2((rendimento * +v.custeio) / 100) : 0;
+  const parteCapital = temRateio ? round2(rendimento - parteCusteio) : 0;
+  /** Os dois percentuais dividem o mesmo rendimento: ao preencher um, o outro recebe o que falta para 100 */
+  function mudarPct(campo: 'custeio' | 'capital', texto: string) {
+    const limpo = texto.replace('.', ',').replace(/[^\d,]/g, '').replace(/^(\d*,?\d{0,2}).*$/, '$1');
+    if (limpo === '') { setV({ ...v, custeio: '', capital: '' }); setPct({ custeio: '', capital: '' }); return; }
+    const n = Math.min(100, parseFloat(limpo.replace(',', '.')) || 0);
+    const outro = campo === 'custeio' ? 'capital' : 'custeio';
+    const resto = round2(100 - n);
+    setV({ ...v, [campo]: String(n), [outro]: String(resto) });
+    setPct({ [campo]: parseFloat(limpo.replace(',', '.')) > 100 ? '100' : limpo, [outro]: num(resto) } as typeof pct);
+  }
 
   function exportar() {
     if (v.de && v.ate && v.de > v.ate) { toast('Período inválido', 'erro', 'A data inicial é maior que a data final.'); return; }
@@ -234,18 +256,15 @@ export function AbaRelatorio() {
       const receitas = soma(periodo.filter((t) => t.tipo === 'Crédito'), (t) => t.valor);
       const despesas = soma(periodo.filter((t) => t.tipo === 'Débito'), (t) => t.valor);
       const saldo = round2(anterior + receitas - despesas);
-      const ap = semAcento(nomeAp(tipo.tipoAplicacaoId));
-      const pct = ap.includes('custeio') ? +v.custeio || 0 : ap.includes('capital') ? +v.capital || 0 : 0;
-      const rendimento = round2((Math.max(saldo, 0) * pct) / 100);
-      return { tipo, anterior, receitas, despesas, saldo, pct, rendimento, final: round2(saldo + rendimento), periodo };
+      return { tipo, anterior, receitas, despesas, saldo, periodo };
     });
     const linhasResumo = resumo.map((r) => ({
       'Tipo de Recurso': r.tipo.nome, 'Tipo de Aplicação': nomeAp(r.tipo.tipoAplicacaoId), 'Saldo Anterior': r.anterior, 'Receitas do Período': r.receitas,
-      'Despesas do Período': r.despesas, 'Saldo do Período': r.saldo, '% Rendimento': r.pct, Rendimento: r.rendimento, 'Saldo Final': r.final,
+      'Despesas do Período': r.despesas, 'Saldo Final': r.saldo,
     }));
     linhasResumo.push({
       'Tipo de Recurso': 'TOTAL', 'Tipo de Aplicação': '', 'Saldo Anterior': soma(resumo, (r) => r.anterior), 'Receitas do Período': soma(resumo, (r) => r.receitas),
-      'Despesas do Período': soma(resumo, (r) => r.despesas), 'Saldo do Período': soma(resumo, (r) => r.saldo), '% Rendimento': 0, Rendimento: soma(resumo, (r) => r.rendimento), 'Saldo Final': soma(resumo, (r) => r.final),
+      'Despesas do Período': soma(resumo, (r) => r.despesas), 'Saldo Final': soma(resumo, (r) => r.saldo),
     });
     const detalhe = (tipo: 'Crédito' | 'Débito') => resumo.flatMap((r) => r.periodo.filter((t) => t.tipo === tipo).map((t) => ({ ...t, tipoNome: r.tipo.nome })))
       .sort((a, b) => a.data.localeCompare(b.data));
@@ -255,14 +274,19 @@ export function AbaRelatorio() {
       { Campo: 'Relatório', Valor: 'Prestação de Contas' }, { Campo: 'Escola', Valor: escola?.nome || '' }, { Campo: 'CNPJ', Valor: escola?.cnpj || '' },
       { Campo: 'Período', Valor: v.de || v.ate ? `${v.de ? dataBR(v.de) : 'início'} a ${v.ate ? dataBR(v.ate) : 'hoje'}` : 'Todo o período' },
       { Campo: 'Tipos de Recurso', Valor: sel.length ? tipos.map((t) => `${t.nome} (${nomeAp(t.tipoAplicacaoId)})`).join(', ') : 'Todos' },
-      { Campo: 'Rendimento Custeio %', Valor: v.custeio || '-' }, { Campo: 'Rendimento Capital %', Valor: v.capital || '-' },
+      { Campo: 'Rendimento Custeio %', Valor: temRateio ? `${num(+v.custeio)}%` : '-' }, { Campo: 'Rendimento Capital %', Valor: temRateio ? `${num(+v.capital)}%` : '-' },
       { Campo: 'Gerado em', Valor: new Date().toLocaleString('pt-BR') },
     ];
     const nomeArq = (t: string) => semAcento(t).replace(/[^a-z0-9]+/gi, '_').replace(/^_|_$/g, '');
     const nomeEscola = (escola?.nome || 'Escola').normalize('NFD').replace(/[̀-ͯ]/g, '').replace(/[^\w]+/g, '_');
     const tiposArq = sel.length ? tipos.map((t) => nomeArq(semAcento(t.nome).includes(semAcento(nomeAp(t.tipoAplicacaoId))) ? t.nome : `${t.nome} ${nomeAp(t.tipoAplicacaoId)}`).toUpperCase()).join('_') : 'TODOS';
+    const rateio = temRateio ? [
+      { 'Tipo de Aplicação': 'Custeio', '% do Rendimento': +v.custeio, 'Rendimento do Período': parteCusteio },
+      { 'Tipo de Aplicação': 'Capital', '% do Rendimento': +v.capital, 'Rendimento do Período': parteCapital },
+      { 'Tipo de Aplicação': 'TOTAL', '% do Rendimento': 100, 'Rendimento do Período': rendimento },
+    ] : [];
     exportarExcel(`Prestacao_Contas_${nomeEscola}_${tiposArq}_${dataArquivo()}.xlsx`, [
-      { nome: 'Resumo', linhas: linhasResumo }, { nome: 'Receitas', linhas: receitas }, { nome: 'Despesas', linhas: despesas }, { nome: 'Parâmetros', linhas: cab },
+      { nome: 'Resumo', linhas: linhasResumo }, ...(temRateio ? [{ nome: 'Rateio do Rendimento', linhas: rateio }] : []), { nome: 'Receitas', linhas: receitas }, { nome: 'Despesas', linhas: despesas }, { nome: 'Parâmetros', linhas: cab },
     ]);
     toast('Relatório gerado com sucesso!', 'sucesso', `${receitas.length} receita(s) e ${despesas.length} despesa(s) no período`);
   }
@@ -279,10 +303,16 @@ export function AbaRelatorio() {
               {sel.length ? `${sel.length} tipo(s) selecionado(s)` : <span className="text-gray-400">Selecione os tipos de recurso...</span>}
             </button>
           </Field>
-          <Field label="Rendimento Custeio %" hint="Percentual sobre saldo (opcional)"><Input type="number" min="0" step="0.01" placeholder="Ex: 0.50" value={v.custeio} onChange={(e) => setV({ ...v, custeio: e.target.value })} /></Field>
-          <Field label="Rendimento Capital %" hint="Percentual sobre saldo (opcional)"><Input type="number" min="0" step="0.01" placeholder="Ex: 0.50" value={v.capital} onChange={(e) => setV({ ...v, capital: e.target.value })} /></Field>
+          <Field label="Rendimento Custeio %" hint="Opcional: os dois somam 100%"><Input inputMode="decimal" placeholder="Ex: 80" value={pct.custeio} onChange={(e) => mudarPct('custeio', e.target.value)} /></Field>
+          <Field label="Rendimento Capital %" hint="Calculado pela diferença"><Input inputMode="decimal" placeholder="Ex: 20" value={pct.capital} onChange={(e) => mudarPct('capital', e.target.value)} /></Field>
           <div className="pt-5"><Button variant="success" className="w-full" icon={<FileSpreadsheet size={15} />} onClick={exportar}>Exportar Excel</Button></div>
         </div>
+        {temRateio && (
+          <Aviso className="mt-3">
+            Rendimento de aplicação recebido no período: <b>{brl(rendimento)}</b>. Custeio ({num(+v.custeio)}%): <b>{brl(parteCusteio)}</b> • Capital ({num(+v.capital)}%): <b>{brl(parteCapital)}</b>.
+            {!rendimento && ' Não há recebimento em tipo de recurso marcado como aplicação financeira com esses filtros.'}
+          </Aviso>
+        )}
         {sel.length > 0 && (
           <div className="mt-3 flex flex-wrap gap-1.5">
             {tiposRecurso.filter((t) => sel.includes(t.id)).map((t) => <Badge key={t.id} tone="blue">{t.nome} ({nomeAp(t.tipoAplicacaoId)})</Badge>)}

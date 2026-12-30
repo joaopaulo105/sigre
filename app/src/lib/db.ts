@@ -6,7 +6,10 @@ import type { Base, ColecaoLista, DB } from './types';
 import { agoraISO, uid } from './format';
 
 const CHAVE = 'sigre-db-v1';
+/** Versão atual da estrutura dos dados. Ao mudar, acrescente o passo em migracao.ts. */
+export const VERSAO_DADOS = 3;
 let estado: DB;
+let migrador: (versao: number) => void = () => {};
 const ouvintes = new Set<() => void>();
 let salvarTimer: ReturnType<typeof setTimeout> | undefined;
 let lote = 0;
@@ -22,26 +25,36 @@ function persistir() {
   try { localStorage.setItem(CHAVE, JSON.stringify(estado)); } catch { window.dispatchEvent(new CustomEvent('sigre-armazenamento-cheio')); }
 }
 
-export function carregar(semear: () => DB) {
+export function carregar(semear: () => DB, migrar: (versao: number) => void = () => {}) {
+  migrador = migrar;
   let salvo: DB | null = null;
   try {
     const txt = localStorage.getItem(CHAVE);
     if (txt) salvo = JSON.parse(txt);
   } catch { salvo = null; }
   if (salvo && salvo.usuarios?.length) {
-    estado = { ...semearVazio(), ...salvo };
+    estado = { ...semearVazio(), ...salvo, versao: salvo.versao || 1 };
+    aplicarMigracao();
   } else {
     estado = semearVazio();
     estado = semear();
     persistir();
   }
 }
+/** Atualiza dados salvos por uma versão anterior do sistema */
+function aplicarMigracao() {
+  if (estado.versao >= VERSAO_DADOS) return;
+  migrador(estado.versao);
+  estado = { ...estado, versao: VERSAO_DADOS };
+  persistir();
+}
 export function semearVazio(): DB {
   return {
-    centrais: [], fontesPagadoras: [], escolas: [], perfis: [], usuarios: [], produtos: [], fornecedores: [], notasFiscais: [],
+    versao: VERSAO_DADOS,
+    centrais: [], fontesPagadoras: [], escolas: [], perfis: [], usuarios: [], produtos: [], fornecedores: [], notasFiscais: [], vinculosItemNF: [],
     lotes: [], movEstoque: [], historicoEstoque: [], bancos: [], contasBancarias: [], transacoes: [], ofxImportacoes: [],
     contasPagar: [], recursosReceber: [], tiposRecurso: [], tiposAplicacao: [], tiposDespesa: [], atas: [], historicoAtas: [], transferenciasSaldo: [],
-    contratos: [], contasContabeis: [], lancamentos: [], encerramentos: [],
+    contratos: [], contasContabeis: [], lancamentos: [], lancamentosExcluidos: [], encerramentos: [],
     configPlano: { classes: [], tipos: [], naturezas: [] }, patrimonio: [], patrCategorias: [], patrLocais: [], patrEstados: [],
     movPatrimonio: [], baixasPatrimonio: [], transfPatrimonio: [], termosDoacao: [], relatoriosPatrimonio: [],
   };
@@ -80,12 +93,20 @@ export const db = {
     estado = { ...estado, [col]: valor };
     notificar();
   },
-  /** Agrupa várias alterações e notifica a tela uma vez só */
+  /** Agrupa várias alterações e notifica a tela uma vez só. Se der erro no meio, desfaz tudo. */
   transacao<T>(fn: () => T): T {
+    const antes = estado;
     lote++;
-    try { return fn(); } finally {
+    try {
+      const r = fn();
       lote--;
       if (lote === 0 && mudou) { mudou = false; notificar(); }
+      return r;
+    } catch (e) {
+      lote--;
+      estado = antes;
+      if (lote === 0) mudou = false;
+      throw e;
     }
   },
   restaurar(semear: () => DB) {
@@ -96,7 +117,8 @@ export const db = {
   exportarJSON() { return JSON.stringify(estado, null, 2); },
   importarJSON(txt: string) {
     const novo = JSON.parse(txt) as DB;
-    estado = { ...semearVazio(), ...novo };
+    estado = { ...semearVazio(), ...novo, versao: novo.versao || 1 };
+    aplicarMigracao();
     notificar();
   },
 };

@@ -11,11 +11,13 @@ import { db, useDB } from '../lib/db';
 import { semear } from '../lib/seed';
 import { addDias, brl, dataBR, hoje, iniciais } from '../lib/format';
 import { statusConta } from '../lib/financeiro';
+import { contratoIncompleto, pendenciasContrato } from '../lib/planejamento';
 import { baixarArquivo } from '../lib/arquivos';
 import { lerArquivoTexto } from '../lib/format';
 import { cx } from './ui';
 import { BlocoDetalhes, Detalhe, Modal, useConfirmar } from './Modal';
 import { useToast } from '../context/toast';
+import { Ajuda } from './Ajuda';
 
 export const ICONES: Record<string, LucideIcon> = {
   painel: House, produtos: Package, estoque: Warehouse, financeiro: DollarSign, planejamento: Table, contratos: FileText,
@@ -36,7 +38,9 @@ function Notificacoes() {
       l.push({ texto: c.vencimento === H ? 'Conta vence hoje' : 'Conta vencida', sub: `${c.descricao} • ${brl(c.valor)}`, rota: '/financeiro?aba=pagar' }));
     doEscopo(recursos).filter((r) => statusConta(r) === 'Pendente' && r.dataPrevista === H).forEach((r) =>
       l.push({ texto: 'Recurso previsto para hoje', sub: `${r.descricao} • ${brl(r.valor)}`, rota: '/financeiro?aba=receber' }));
-    doEscopo(contratos).filter((c) => c.fimVigencia >= H && c.fimVigencia <= addDias(H, 15)).forEach((c) =>
+    doEscopo(contratos).filter(contratoIncompleto).forEach((c) =>
+      l.push({ texto: 'Contrato para completar', sub: `${db.achar('atas', c.ataId)?.nome || c.numero || 'Sem ATA'} • falta ${pendenciasContrato(c).join(', ')}`, rota: '/contratos' }));
+    doEscopo(contratos).filter((c) => !contratoIncompleto(c) && c.fimVigencia >= H && c.fimVigencia <= addDias(H, 15)).forEach((c) =>
       l.push({ texto: 'Contrato expirando', sub: `${c.numero} • até ${dataBR(c.fimVigencia)}`, rota: '/contratos' }));
     return l;
   }, [contas, recursos, contratos, doEscopo, H]);
@@ -206,7 +210,7 @@ export function Layout() {
             <button type="button" className="rounded p-1.5 text-texto-2 hover:bg-painel-2 lg:hidden" aria-label="Abrir menu" onClick={() => setMoveis(true)}><Menu size={18} /></button>
             <h1 className="fonte-titulo text-lg font-bold text-texto lg:text-[22px]">{atual?.titulo || 'SIGRE'}</h1>
           </div>
-          <div className="flex items-center gap-2"><Notificacoes /><MenuUsuario /></div>
+          <div className="flex items-center gap-1 sm:gap-2"><Ajuda modulo={atual?.chave} /><Notificacoes /><MenuUsuario /></div>
         </header>
         <main ref={principal} className="flex-1 overflow-y-auto px-4 pb-10 lg:px-6"><Outlet /></main>
       </div>

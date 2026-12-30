@@ -9,6 +9,7 @@ import { brl, contem, dataBR, hoje, round2, soma } from '../../lib/format';
 import { exportarExcel, exportarPDF } from '../../lib/arquivos';
 import type { ItemPatrimonio } from '../../lib/types';
 import { Acoes, Badge, Button, Card, Checkbox, Field, IconBtn, Input, Select, Tabs, Textarea, Vazio, cx } from '../../components/ui';
+import { InputMoeda } from '../../components/InputMoeda';
 import { DataTable } from '../../components/DataTable';
 import { BlocoDetalhes, Detalhe, Modal, RodapeForm, useConfirmar } from '../../components/Modal';
 import { AbaBaixas, AbaMovimentacoes, AbaTermos, AbaTransferencias, rotuloItem } from './Operacoes';
@@ -196,7 +197,7 @@ export function FormItem({ item, onFechar }: { item?: ItemPatrimonio; onFechar: 
         {SelectLista({ tipo: 'patrLocais', campo: 'local', obrig: true, erro: erros.local })}
         {SelectLista({ tipo: 'patrEstados', campo: 'estado' })}
         <Field label="Data de Aquisição" error={erros.dataAquisicao}><Input type="date" value={v.dataAquisicao} onChange={(e) => setV({ ...v, dataAquisicao: e.target.value })} /></Field>
-        <Field label="Valor (R$)" error={erros.valor}><Input type="number" min="0" step="0.01" value={v.valor} placeholder="0,00" onChange={(e) => setV({ ...v, valor: e.target.value })} /></Field>
+        <Field label="Valor (R$)" error={erros.valor}><InputMoeda value={v.valor} onValor={(valor) => setV({ ...v, valor })} /></Field>
         <Field label="Número do Patrimônio"><Input value={v.numeroPatrimonio} placeholder="Número da plaqueta" onChange={(e) => setV({ ...v, numeroPatrimonio: e.target.value })} /></Field>
         <Field label="Fornecedor"><Select value={v.fornecedorId} onChange={(e) => setV({ ...v, fornecedorId: e.target.value })} placeholder="Selecione um fornecedor">{doEscopo(fornecedores).map((f) => <option key={f.id} value={f.id}>{f.razaoSocial}{f.nomeFantasia ? ` (${f.nomeFantasia})` : ''}</option>)}</Select></Field>
         <Field label="Número da Nota Fiscal"><Input value={v.numeroNF} placeholder="Número da nota fiscal" onChange={(e) => setV({ ...v, numeroNF: e.target.value })} /></Field>

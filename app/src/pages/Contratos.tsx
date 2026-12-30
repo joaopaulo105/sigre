@@ -6,10 +6,11 @@ import { useAuth } from '../context/auth';
 import { useToast } from '../context/toast';
 import { db, useDB } from '../lib/db';
 import { brl, contem, dataBR, digitos, hoje, num, paraISO, round2, semAcento, uid } from '../lib/format';
-import { contratoDaAta, saldoItemAta, statusVigencia, valorContrato, type StatusVigencia } from '../lib/planejamento';
+import { contratoDaAta, contratoIncompleto, pendenciasContrato, rotuloContrato, saldoItemAta, statusVigencia, valorContrato, type StatusVigencia } from '../lib/planejamento';
 import { baixarModelo, exportarExcel, lerExcel, type Linha } from '../lib/arquivos';
 import type { Contrato, ItemContrato } from '../lib/types';
 import { Acoes, Aviso, Badge, Button, Card, Field, IconBtn, Input, Select, Textarea, Vazio, cx } from '../components/ui';
+import { InputMoeda } from '../components/InputMoeda';
 import { DataTable } from '../components/DataTable';
 import { BlocoDetalhes, Detalhe, Modal, RodapeForm, useConfirmar } from '../components/Modal';
 import { FileDrop } from '../components/FileDrop';
@@ -21,6 +22,7 @@ const COR_STATUS: Record<StatusVigencia, { linha: string; texto: string; barra: 
   Expirado: { linha: 'bg-red-50/70 [&>td:first-child]:border-l-4 [&>td:first-child]:border-l-danger', texto: 'font-semibold text-danger', barra: 'bg-danger' },
   'A iniciar': { linha: '[&>td:first-child]:border-l-4 [&>td:first-child]:border-l-blue-400', texto: 'text-blue-700', barra: 'bg-blue-400' },
 };
+const LINHA_INCOMPLETO = 'bg-purple-50/60 [&>td:first-child]:border-l-4 [&>td:first-child]:border-l-purple-500';
 const numBR = (v: unknown) => {
   if (typeof v === 'number') return v;
   const s = String(v ?? '').replace(/R\$|\s/g, '');
@@ -46,13 +48,13 @@ export default function Contratos() {
   const nomeEscola = (id: string) => escolas.find((e) => e.id === id)?.nome || '-';
   const nomeCentral = (id?: string) => centrais.find((c) => c.id === id)?.nome || '-';
   const lista = useMemo(() => doEscopo(contratos).filter((c) => contem(nomeAta(c.ataId), f.ata) && contem(c.numero, f.numero) && (!f.escola || c.escolaId === f.escola)
-    && contem(nomeCentral(c.centralId), f.central) && (!f.inicio || c.inicioVigencia >= f.inicio) && (!f.fim || c.fimVigencia <= f.fim) && (!f.status || statusVigencia(c) === f.status))
-    .sort((a, b) => b.data.localeCompare(a.data)), [contratos, f, atas, centrais, doEscopo]); // eslint-disable-line react-hooks/exhaustive-deps
+    && contem(nomeCentral(c.centralId), f.central) && (!f.inicio || c.inicioVigencia >= f.inicio) && (!f.fim || c.fimVigencia <= f.fim) && (!f.status || (f.status === 'Incompleto' ? contratoIncompleto(c) : !contratoIncompleto(c) && statusVigencia(c) === f.status)))
+    .sort((a, b) => +contratoIncompleto(b) - +contratoIncompleto(a) || b.data.localeCompare(a.data)), [contratos, f, atas, centrais, doEscopo]); // eslint-disable-line react-hooks/exhaustive-deps
 
   async function excluir(c: Contrato) {
     const nfs = db.lista('notasFiscais').filter((n) => n.contratoId === c.id).length;
     if (nfs) { toast('Contrato com notas fiscais', 'erro', `${nfs} nota(s) fiscal(is) estão vinculadas a este contrato.`); return; }
-    if (!(await confirmar({ titulo: 'Excluir contrato', mensagem: <>Deseja excluir o contrato <b>{c.numero}</b>?{c.ataId && <> A ATA {nomeAta(c.ataId)} voltará a ficar livre.</>}</>, confirmar: 'Excluir' }))) return;
+    if (!(await confirmar({ titulo: 'Excluir contrato', mensagem: <>Deseja excluir o contrato <b>{rotuloContrato(c)}</b>?{c.ataId && <> A ATA {nomeAta(c.ataId)} voltará a ficar livre.</>}</>, confirmar: 'Excluir' }))) return;
     db.remover('contratos', c.id);
     toast('Contrato excluído');
   }
@@ -104,7 +106,7 @@ export default function Contratos() {
           const ata = db.lista('atas').find((a) => a.escolaId === escola.id && semAcento(a.nome) === semAcento(nomeAtaX));
           if (!ata) avisos.push(`Contrato ${numero}: ATA "${nomeAtaX}" não encontrada (importado sem ATA)`);
           else if (!ata.aprovado) avisos.push(`Contrato ${numero}: ATA ${ata.nome} não está aprovada (importado sem ATA)`);
-          else if (contratoDaAta(ata.id)) avisos.push(`Contrato ${numero}: ATA ${ata.nome} já vinculada a outro contrato (importado sem ATA)`);
+          else if (contratoDaAta(ata.id) && !contratoIncompleto(contratoDaAta(ata.id)!)) avisos.push(`Contrato ${numero}: ATA ${ata.nome} já vinculada a outro contrato (importado sem ATA)`);
           else ataId = ata.id;
         }
         const data = paraISO(g(p, 'DATA')) || hoje();
@@ -121,7 +123,10 @@ export default function Contratos() {
           const prod = produtos.find((x) => x.escolaId === escola.id && semAcento(x.nome) === semAcento(nome));
           its.push({ id: uid(), produtoId: prod?.id, nome: prod?.nome || nome, unidade: String(g(l, 'UNIDADE')).trim().toUpperCase() || prod?.unidade || 'UN', quantidade: numBR(g(l, 'QUANTIDADE')), fornecedorId: fo?.id, valorUnitario: round2(numBR(g(l, 'VALORUNITARIO'))), observacoes: String(g(l, 'OBSERVACOESITEM')) });
         }
-        db.inserir('contratos', { ataId, escolaId: escola.id, centralId: central?.id, numero, data, inicioVigencia: inicio, fimVigencia: fim, observacoes: String(g(p, 'OBSERVACOES')), numeroProcesso: String(g(p, 'NOPROCESSO', 'NPROCESSO', 'PROCESSO')), itens: its });
+        // A planilha traz os dados que faltavam: o contrato importado substitui o que estava em elaboração para a ATA
+        const emElaboracao = ataId ? contratoDaAta(ataId) : undefined;
+        if (emElaboracao) db.remover('contratos', emElaboracao.id);
+        db.inserir('contratos', { ataId, escolaId: escola.id, centralId: central?.id || emElaboracao?.centralId, numero, data, inicioVigencia: inicio, fimVigencia: fim, observacoes: String(g(p, 'OBSERVACOES')), numeroProcesso: String(g(p, 'NOPROCESSO', 'NPROCESSO', 'PROCESSO')), itens: its });
         criados++; itens += its.length;
       }
     });
@@ -154,9 +159,13 @@ export default function Contratos() {
           <Field label="Central de Compras"><Input placeholder="Buscar por central..." value={f.central} onChange={(e) => setF({ ...f, central: e.target.value })} /></Field>
           <Field label="Início Vigência"><Input type="date" value={f.inicio} onChange={(e) => setF({ ...f, inicio: e.target.value })} /></Field>
           <Field label="Fim Vigência"><Input type="date" value={f.fim} onChange={(e) => setF({ ...f, fim: e.target.value })} /></Field>
-          <Field label="Status de Vigência"><Select value={f.status} onChange={(e) => setF({ ...f, status: e.target.value })} placeholder="Selecione"><option>Vigente</option><option value="Expirando">Expirando (≤ 15 dias)</option><option>Expirado</option><option>A iniciar</option></Select></Field>
+          <Field label="Status de Vigência"><Select value={f.status} onChange={(e) => setF({ ...f, status: e.target.value })} placeholder="Selecione"><option value="Incompleto">Para completar</option><option>Vigente</option><option value="Expirando">Expirando (≤ 15 dias)</option><option>Expirado</option><option>A iniciar</option></Select></Field>
         </div>
         <div className="mb-4 flex flex-wrap gap-2">
+          <button type="button" onClick={() => setF({ ...f, status: f.status === 'Incompleto' ? '' : 'Incompleto' })}
+            className={cx('inline-flex items-center gap-2 rounded-md px-3 py-1.5 text-xs font-medium', f.status === 'Incompleto' ? 'bg-gelo text-fundo' : 'text-gray-700 hover:bg-gray-100')}>
+            <span className="h-4 w-1 rounded-full bg-purple-500" />Para completar
+          </button>
           {(['Vigente', 'Expirando', 'Expirado'] as StatusVigencia[]).map((s) => (
             <button key={s} type="button" onClick={() => setF({ ...f, status: f.status === s ? '' : s })}
               className={cx('inline-flex items-center gap-2 rounded-md px-3 py-1.5 text-xs font-medium', f.status === s ? 'bg-gelo text-fundo' : 'text-gray-700 hover:bg-gray-100')}>
@@ -164,15 +173,17 @@ export default function Contratos() {
             </button>
           ))}
         </div>
-        <DataTable dados={lista} vazio={contratos.length ? 'Nenhum contrato encontrado com os filtros aplicados.' : 'Nenhum contrato cadastrado.'} linhaClasse={(c) => COR_STATUS[statusVigencia(c)].linha} colunas={[
+        <DataTable dados={lista} vazio={contratos.length ? 'Nenhum contrato encontrado com os filtros aplicados.' : 'Nenhum contrato cadastrado.'} linhaClasse={(c) => (contratoIncompleto(c) ? LINHA_INCOMPLETO : COR_STATUS[statusVigencia(c)].linha)} colunas={[
           { chave: 'ata', titulo: 'Nº ATA', ordenavel: true, valor: (c) => nomeAta(c.ataId), render: (c) => nomeAta(c.ataId) },
           { chave: 'escola', titulo: 'Escola', render: (c) => nomeEscola(c.escolaId) },
-          { chave: 'numero', titulo: 'Nº Contrato', ordenavel: true, render: (c) => <span className="font-medium text-gray-800">{c.numero}</span> },
+          { chave: 'numero', titulo: 'Nº Contrato', ordenavel: true, render: (c) => (contratoIncompleto(c)
+            ? <span title={`Falta: ${pendenciasContrato(c).join(', ')}`}>{c.numero && <span className="mr-1.5 font-medium text-gray-800">{c.numero}</span>}<Badge tone="purple">Completar</Badge></span>
+            : <span className="font-medium text-gray-800">{c.numero}</span>) },
           { chave: 'central', titulo: 'Central de Compras', render: (c) => <span className="text-xs">{nomeCentral(c.centralId)}</span> },
           { chave: 'data', titulo: 'Data', alinhar: 'center', ordenavel: true, render: (c) => dataBR(c.data) },
           { chave: 'inicioVigencia', titulo: 'Início Vigência', alinhar: 'center', ordenavel: true, render: (c) => dataBR(c.inicioVigencia) },
           { chave: 'fimVigencia', titulo: 'Fim Vigência', alinhar: 'center', ordenavel: true, render: (c) => <span className={COR_STATUS[statusVigencia(c)].texto} title={statusVigencia(c)}>{dataBR(c.fimVigencia)}</span> },
-          { chave: 'valor', titulo: 'Valor do Contrato', alinhar: 'right', ordenavel: true, valor: valorContrato, render: (c) => brl(valorContrato(c)) },
+          { chave: 'valor', titulo: 'Valor do Contrato', alinhar: 'right', ordenavel: true, valor: valorContrato, render: (c) => (valorContrato(c) ? brl(valorContrato(c)) : '-') },
           { chave: 'acoes', titulo: 'Ações', alinhar: 'center', render: (c) => <Acoes onVer={() => setVer(c)} onEditar={pode('contratos', 'editar') ? () => setForm({ contrato: c }) : undefined} onExcluir={pode('contratos', 'excluir') ? () => excluir(c) : undefined} /> },
         ]} />
       </Card>
@@ -197,7 +208,7 @@ function DetalhesContrato({ c, onFechar }: { c: Contrato; onFechar: () => void }
       <BlocoDetalhes titulo="Informações do Contrato">
         <Detalhe rotulo="Nº ATA">{db.achar('atas', c.ataId)?.nome}</Detalhe>
         <Detalhe rotulo="Escola">{db.achar('escolas', c.escolaId)?.nome}</Detalhe>
-        <Detalhe rotulo="Nº Contrato">{c.numero}</Detalhe>
+        <Detalhe rotulo="Nº Contrato">{contratoIncompleto(c) ? <Badge tone="purple">Completar: {pendenciasContrato(c).join(', ')}</Badge> : c.numero}</Detalhe>
         <Detalhe rotulo="Central de Compras">{db.achar('centrais', c.centralId)?.nome}</Detalhe>
         <Detalhe rotulo="Data">{dataBR(c.data)}</Detalhe>
         <Detalhe rotulo="Início Vigência">{dataBR(c.inicioVigencia)}</Detalhe>
@@ -234,7 +245,14 @@ function FormContrato({ contrato, onFechar }: { contrato?: Contrato; onFechar: (
     ataId: contrato?.ataId || '', escolaId: contrato?.escolaId || escolaId, centralId: contrato?.centralId || '', numero: contrato?.numero || '', data: contrato?.data || hoje(),
     inicioVigencia: contrato?.inicioVigencia || '', fimVigencia: contrato?.fimVigencia || '', observacoes: contrato?.observacoes || '', numeroProcesso: contrato?.numeroProcesso || '',
   });
-  const [itens, setItens] = useState<(ItemContrato & { max?: number })[]>(contrato?.itens.map((i) => ({ ...i })) || []);
+  const incompleto = !!contrato && contratoIncompleto(contrato);
+  const [itens, setItens] = useState<(ItemContrato & { max?: number })[]>(() => (contrato?.itens || []).map((i) => {
+    // Contrato vindo da ATA: a quantidade acompanha o saldo atual do item (a ATA pode ter transferido parte dele)
+    const ata = incompleto ? atas.find((a) => a.id === contrato?.ataId) : undefined;
+    const item = ata?.itens.find((x) => x.produtoId === i.produtoId);
+    const max = ata && item ? saldoItemAta(ata, item.id) : undefined;
+    return { ...i, max, quantidade: max === undefined ? i.quantidade : Math.min(i.quantidade, max) };
+  }));
   const [todos, setTodos] = useState('');
   const [erros, setErros] = useState<Record<string, string>>({});
   const livres = useMemo(() => doEscopo(atas).filter((a) => a.aprovado && !contratos.some((c) => c.ataId === a.id && c.id !== contrato?.id)), [atas, contratos, doEscopo, contrato]);
@@ -275,13 +293,14 @@ function FormContrato({ contrato, onFechar }: { contrato?: Contrato; onFechar: (
     onFechar();
   }
   return (
-    <Modal aberto onFechar={onFechar} titulo={contrato ? 'Editar Contrato' : 'Novo Contrato'} icone={contrato ? <Pencil size={15} /> : <FileText size={16} />} tamanho="xl"
+    <Modal aberto onFechar={onFechar} titulo={incompleto ? 'Completar Contrato' : contrato ? 'Editar Contrato' : 'Novo Contrato'} icone={contrato ? <Pencil size={15} /> : <FileText size={16} />} tamanho="xl"
       rodape={<RodapeForm onCancelar={onFechar} onSalvar={salvar} salvarTexto={contrato ? 'Salvar Alterações' : 'Registrar Contrato'} />}>
+      {incompleto && <Aviso className="mb-3">Contrato criado pela aprovação da ATA <b>{atas.find((a) => a.id === contrato?.ataId)?.nome}</b>. Falta: {pendenciasContrato(contrato!).join(', ')}. Depois de completo, ele aparece na importação de notas fiscais.</Aviso>}
       <div className="grid gap-3 md:grid-cols-2">
         {contrato ? (
           <Field label="Escola" required><Input value={escolas.find((x) => x.id === v.escolaId)?.nome || ''} disabled /></Field>
         ) : (
-          <Field className="md:col-span-2" label="Selecione uma ATA" required error={erros.ataId} hint={<span className="inline-flex items-center gap-1"><Info size={11} />Mostrando apenas ATAs aprovadas que não estão vinculadas a contratos existentes</span>}>
+          <Field className="md:col-span-2" label="Selecione uma ATA" required error={erros.ataId} hint={<span className="inline-flex items-center gap-1"><Info size={11} />Uma ATA aprovada já entra na lista de contratos para completar. Aqui aparecem só as aprovadas que ficaram sem contrato</span>}>
             <Select value={v.ataId} onChange={(e) => escolherAta(e.target.value)} placeholder={livres.length ? 'Selecione uma ATA' : 'Nenhuma ATA aprovada e livre'}>{livres.map((a) => <option key={a.id} value={a.id}>{a.nome} - {escolas.find((x) => x.id === a.escolaId)?.nome}</option>)}</Select>
           </Field>
         )}
@@ -311,7 +330,7 @@ function FormContrato({ contrato, onFechar }: { contrato?: Contrato; onFechar: (
                 <td className="p-2 font-medium">{i.nome}</td><td className="p-2 text-center">{i.unidade}</td>
                 <td className="p-2"><Input type="number" min="0" step="any" className="py-1 text-xs" value={i.quantidade || ''} onChange={(e) => setItem(i.id, { quantidade: +e.target.value })} title={i.max !== undefined ? `Saldo da ATA: ${num(i.max)}` : undefined} /></td>
                 <td className="p-2"><Select className="py-1 text-xs" value={i.fornecedorId || ''} onChange={(e) => setItem(i.id, { fornecedorId: e.target.value || undefined })} placeholder="Selecione">{fornEscola.map((x) => <option key={x.id} value={x.id}>{x.razaoSocial}</option>)}</Select></td>
-                <td className="p-2"><Input type="number" min="0" step="0.01" className="py-1 text-right text-xs" placeholder="0,00" value={i.valorUnitario || ''} onChange={(e) => setItem(i.id, { valorUnitario: +e.target.value })} /></td>
+                <td className="p-2"><InputMoeda zeroVazio className="py-1 text-right text-xs" aria-label={`Valor unitário de ${i.nome}`} value={i.valorUnitario} onValor={(x) => setItem(i.id, { valorUnitario: +x })} /></td>
                 <td className="p-2 text-right font-semibold">{brl(i.quantidade * i.valorUnitario)}</td>
                 <td className="p-2 text-center"><IconBtn tone="delete" title="Remover produto" onClick={() => setItens(itens.filter((x) => x.id !== i.id))}><Trash2 size={12} /></IconBtn></td>
               </tr>

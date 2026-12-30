@@ -2,7 +2,7 @@
 import { db } from './db';
 import type { ContaPagar, OfxImportacao, OfxTransacao, Pagamento, RecursoReceber, Transacao } from './types';
 import { addDias, addMeses, agoraISO, dataBR, diasEntre, round2, soma, uid } from './format';
-import { C, CONTAS_PADRAO, D, contaOu, criarLancamento, removerLancamentosDaOrigem } from './contabil';
+import { C, CONTAS_PADRAO, D, atualizarLancamento, contaOu, criarLancamento, removerLancamentosDaOrigem, sincronizarLancamento } from './contabil';
 
 export const totalPago = (c: { pagamentos?: Pagamento[]; recebimentos?: Pagamento[] }) =>
   soma(c.pagamentos || c.recebimentos || [], (p) => p.valor);
@@ -29,13 +29,30 @@ export const PERIODICIDADES: Record<string, (iso: string, n: number) => string> 
   Bimestral: (d, n) => addMeses(d, 2 * n), Trimestral: (d, n) => addMeses(d, 3 * n), Semestral: (d, n) => addMeses(d, 6 * n), Anual: (d, n) => addMeses(d, 12 * n),
 };
 
+// ---------- histórico dos lançamentos contábeis ----------
+const juntar = (...partes: (string | false | undefined)[]) => partes.map((p) => (p || '').trim()).filter(Boolean).join(' - ');
+/** Nota fiscal: NF, emitente, contrato, tipo de despesa e de aplicação. Conta manual: descrição, fornecedor, documento e tipos. */
+export function historicoPagar(c: ContaPagar) {
+  const forn = db.achar('fornecedores', c.fornecedorId)?.razaoSocial;
+  const tipos = [db.achar('tiposDespesa', c.tipoDespesaId)?.nome, db.achar('tiposAplicacao', c.tipoAplicacaoId)?.nome];
+  const nota = db.achar('notasFiscais', c.notaId);
+  if (nota) {
+    const contrato = db.achar('contratos', nota.contratoId);
+    return juntar(`NF ${nota.numero}`, forn, contrato && `Contrato ${contrato.numero}`, ...tipos);
+  }
+  return juntar(c.descricao, forn, !!c.numeroDocumento && `Doc. ${c.numeroDocumento}`, ...tipos);
+}
+/** Recurso a receber: descrição, fonte pagadora, documento e tipo de recurso */
+export function historicoReceber(r: RecursoReceber) {
+  return juntar(r.descricao, db.achar('fontesPagadoras', r.fontePagadoraId)?.nome, !!r.numeroDocumento && `Doc. ${r.numeroDocumento}`, db.achar('tiposRecurso', r.tipoRecursoId)?.nome);
+}
+
 // ---------- contas a pagar ----------
 function provisaoPagar(c: ContaPagar) {
   const forn = db.achar('fornecedores', c.fornecedorId);
   const tipo = db.achar('tiposDespesa', c.tipoDespesaId);
-  removerLancamentosDaOrigem('Contas a Pagar', c.id);
-  criarLancamento({
-    escolaId: c.escolaId, data: c.dataLancamento, historico: `Provisão: ${c.descricao}`, tipo: 'Automático',
+  sincronizarLancamento({
+    escolaId: c.escolaId, data: c.dataLancamento, historico: historicoPagar(c), tipo: 'Automático',
     origem: { tipo: 'Contas a Pagar', id: c.id, rotulo: `contas_a_pagar #${c.numeroDocumento || c.id.slice(0, 4)}` },
     itens: [D(contaOu(tipo?.contaContabilId, CONTAS_PADRAO.despesasGerais), c.valor), C(contaOu(forn?.contaContabilId, CONTAS_PADRAO.fornecedores), c.valor)],
   });
@@ -76,7 +93,7 @@ export function excluirContaPagar(id: string) {
   if (!c) return;
   db.transacao(() => {
     c.pagamentos.forEach((p) => excluirPagamento(id, p.id));
-    removerLancamentosDaOrigem('Contas a Pagar', id);
+    removerLancamentosDaOrigem('Contas a Pagar', id, `Conta a pagar excluída: ${c.descricao}`);
     db.remover('contasPagar', id);
   });
 }
@@ -97,7 +114,7 @@ export function registrarPagamento(contaId: string, p: Omit<Pagamento, 'id'>) {
     if (p.juros) itens.push(D(contaOu(undefined, CONTAS_PADRAO.jurosPagos), p.juros));
     if (p.desconto) itens.push(C(contaOu(undefined, CONTAS_PADRAO.descontosObtidos), p.desconto));
     criarLancamento({
-      escolaId: c.escolaId, data: p.data, historico: `Pagamento: ${c.descricao}`, tipo: 'Automático',
+      escolaId: c.escolaId, data: p.data, historico: `Pagamento: ${historicoPagar(c)}`, tipo: 'Automático',
       origem: { tipo: 'Pagamento', id: pag.id, rotulo: `Contas a Pagar #${c.numeroDocumento || c.id.slice(0, 4)}` }, itens,
     });
     return pag;
@@ -108,7 +125,7 @@ export function excluirPagamento(contaId: string, pagId: string) {
     const c = db.achar('contasPagar', contaId);
     if (c) db.atualizar('contasPagar', contaId, { pagamentos: c.pagamentos.filter((p) => p.id !== pagId) });
     removerTransacaoDaOrigem(pagId);
-    removerLancamentosDaOrigem('Pagamento', pagId);
+    removerLancamentosDaOrigem('Pagamento', pagId, `Pagamento excluído: ${c?.descricao || ''}`);
   });
 }
 
@@ -116,9 +133,8 @@ export function excluirPagamento(contaId: string, pagId: string) {
 function provisaoReceber(r: RecursoReceber) {
   const fonte = db.achar('fontesPagadoras', r.fontePagadoraId);
   const tipo = db.achar('tiposRecurso', r.tipoRecursoId);
-  removerLancamentosDaOrigem('Contas a Receber', r.id);
-  criarLancamento({
-    escolaId: r.escolaId, data: r.dataLancamento, historico: `Provisão: ${r.descricao}`, tipo: 'Automático',
+  sincronizarLancamento({
+    escolaId: r.escolaId, data: r.dataLancamento, historico: historicoReceber(r), tipo: 'Automático',
     origem: { tipo: 'Contas a Receber', id: r.id, rotulo: `Contas a Receber #${r.numeroDocumento || r.id.slice(0, 4)}` },
     itens: [D(contaOu(fonte?.contaContabilId, CONTAS_PADRAO.recursosReceber), r.valor), C(contaOu(tipo?.contaContabilId, CONTAS_PADRAO.receitaRepasses), r.valor)],
   });
@@ -154,7 +170,7 @@ export function excluirRecurso(id: string) {
   if (!r) return;
   db.transacao(() => {
     r.recebimentos.forEach((p) => excluirRecebimento(id, p.id));
-    removerLancamentosDaOrigem('Contas a Receber', id);
+    removerLancamentosDaOrigem('Contas a Receber', id, `Recurso a receber excluído: ${r.descricao}`);
     db.remover('recursosReceber', id);
   });
 }
@@ -174,7 +190,7 @@ export function registrarRecebimento(id: string, p: Omit<Pagamento, 'id'>) {
     if (p.juros) itens.push(C(contaOu(undefined, '4.2.1.0001'), p.juros));
     if (p.desconto) itens.push(D(contaOu(undefined, CONTAS_PADRAO.despesasGerais), p.desconto));
     criarLancamento({
-      escolaId: r.escolaId, data: p.data, historico: `Recebimento: ${r.descricao}`, tipo: 'Automático',
+      escolaId: r.escolaId, data: p.data, historico: `Recebimento: ${historicoReceber(r)}`, tipo: 'Automático',
       origem: { tipo: 'Recebimento', id: rec.id, rotulo: `Contas a Receber #${r.numeroDocumento || r.id.slice(0, 4)}` }, itens,
     });
     return rec;
@@ -185,7 +201,7 @@ export function excluirRecebimento(id: string, recId: string) {
     const r = db.achar('recursosReceber', id);
     if (r) db.atualizar('recursosReceber', id, { recebimentos: r.recebimentos.filter((p) => p.id !== recId) });
     removerTransacaoDaOrigem(recId);
-    removerLancamentosDaOrigem('Recebimento', recId);
+    removerLancamentosDaOrigem('Recebimento', recId, `Recebimento excluído: ${r?.descricao || ''}`);
   });
 }
 
@@ -219,8 +235,8 @@ export function excluirTransacao(t: Transacao) {
     else {
       db.lista('transacoes').filter((x) => x.origem.id === t.origem.id).forEach((x) => desfazerConciliacao(x.id));
       db.remover('transacoes', (x) => x.origem.id === t.origem.id);
-      removerLancamentosDaOrigem('Transferência', t.origem.id);
-      removerLancamentosDaOrigem('Transação Bancária', t.origem.id);
+      removerLancamentosDaOrigem('Transferência', t.origem.id, `Transferência excluída: ${t.descricao}`);
+      removerLancamentosDaOrigem('Transação Bancária', t.origem.id, `Transação excluída: ${t.descricao}`);
     }
   });
 }
@@ -283,8 +299,7 @@ const contrapartidaAvulsa = (d: DadosAvulsa) => {
 function lancamentoAvulsa(t: Transacao, contraId: string) {
   const cb = db.achar('contasBancarias', t.contaBancariaId);
   const banco = contaOu(cb?.contaContabilId, cb?.tipoConta === 'Conta Aplicação' ? '1.1.1.2.0002' : CONTAS_PADRAO.bancos);
-  removerLancamentosDaOrigem('Transação Bancária', t.origem.id);
-  criarLancamento({
+  sincronizarLancamento({
     escolaId: t.escolaId, data: t.data, historico: t.descricao, tipo: 'Automático',
     origem: { tipo: 'Transação Bancária', id: t.origem.id, rotulo: 'Transação Bancária' },
     itens: t.tipo === 'Débito' ? [D(contraId, t.valor), C(banco, t.valor)] : [D(banco, t.valor), C(contraId, t.valor)],
@@ -326,7 +341,7 @@ export function editarTransacao(id: string, patch: Partial<DadosAvulsa>) {
       } else if (t.origem.tipo === 'transferencia') {
         db.lista('transacoes').filter((x) => x.origem.id === t.origem.id && x.id !== id).forEach((x) => db.atualizar('transacoes', x.id, { data: novaData }));
       }
-      db.lista('lancamentos').filter((l) => l.origem?.id === t.origem.id).forEach((l) => db.atualizar('lancamentos', l.id, { data: novaData }));
+      db.lista('lancamentos').filter((l) => l.origem?.id === t.origem.id).forEach((l) => atualizarLancamento(l.id, { data: novaData }));
     }
     if (manual) {
       const nova = db.achar('transacoes', id)!;

@@ -6,6 +6,7 @@ import { COR_ENTRADA, COR_SAIDA, PALETA, moedaEixo } from '../components/charts'
 import { useAuth } from '../context/auth';
 import { useDB } from '../lib/db';
 import { addMeses, brl, hoje, mesAno, nomeMes, soma } from '../lib/format';
+import { contratoIncompleto } from '../lib/planejamento';
 import { cx } from '../components/ui';
 
 function Atalho({ icone, titulo, sub, onClick }: { icone: React.ReactNode; titulo: string; sub: string; onClick: () => void }) {
@@ -61,7 +62,7 @@ export default function Dashboard() {
       meses, porMes, porTipo: [...porTipo.entries()],
       superavit: soma(resultado.filter((r) => r > 0), (r) => r), deficit: Math.abs(soma(resultado.filter((r) => r < 0), (r) => r)),
       pagosPeriodo: soma(pagos, (t) => t.valor),
-      ativos: doEscopo(contratos).filter((c) => c.inicioVigencia <= H && c.fimVigencia >= H).length,
+      ativos: doEscopo(contratos).filter((c) => c.inicioVigencia <= H && c.fimVigencia >= H && !contratoIncompleto(c)).length,
       produtos: new Set(doEscopo(lotes).filter((l) => l.saldo > 0).map((l) => l.produtoId || l.codigo)).size,
     };
   }, [contratos, lotes, transacoes, tiposDespesa, doEscopo, H]);

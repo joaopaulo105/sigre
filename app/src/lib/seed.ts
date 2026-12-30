@@ -7,6 +7,7 @@ import { matriz, permCheia, permLeitura, permNenhuma } from './perms';
 import { criarContaPagar, criarRecurso, registrarPagamento, registrarRecebimento, transferirEntreContas } from './financeiro';
 import { lancarNotaFiscal, registrarSaida } from './estoque';
 import { C, D, criarLancamento } from './contabil';
+import { criarContratoDaAta } from './planejamento';
 import { uid } from './format';
 
 const ESC = 'esc-luz';
@@ -25,7 +26,7 @@ const PLANO: [string, string, string?, boolean?, boolean?][] = [
   ['2.1.1.1.0001', 'Fornecedores Nacionais', 'A', true], ['2.1.2', 'Obrigações Trabalhistas'], ['2.1.2.1.0001', 'Salários a Pagar', 'A'],
   ['2.1.3', 'Obrigações Tributárias'], ['2.1.3.1.0001', 'Impostos a Recolher', 'A'],
   ['2.2', 'Passivo Não Circulante'], ['2.2.1', 'Recursos Antecipados'], ['2.2.1.1.0001', 'Recursos Antecipados de Convênios', 'A'],
-  ['2.3', 'Patrimônio Social'], ['2.3.1', 'Patrimônio Social'], ['2.3.1.1.0001', 'Capital Realizado', 'A'],
+  ['2.3', 'Patrimônio Social'], ['2.3.1', 'Patrimônio Social'], ['2.3.1.1.0001', 'Patrimônio Social', 'A'],
   ['2.3.1.1.0002', 'Superavit do Exercicio', 'A', true], ['2.3.1.1.0003', 'Déficit do Exercício', 'A', false, true],
   ['4', 'RECEITAS'], ['4.1', 'Receitas Operacionais'], ['4.1.1', 'Repasses de Recursos'],
   ['4.1.1.0001', 'Repasses PDDE Custeio', 'A'], ['4.1.1.0002', 'Repasses PDDE Capital', 'A'], ['4.1.1.0003', 'Repasses Municipais', 'A'],
@@ -99,6 +100,8 @@ export function semear(): DB {
     const [a, m] = base.split('-').map(Number);
     return `${base.slice(0, 8)}${String(Math.min(dia, new Date(a, m, 0).getDate())).padStart(2, '0')}`;
   };
+  /** Saldo de abertura no primeiro dia do ano do primeiro movimento, para não sobrar lançamento em exercício sem movimento */
+  const ABERTURA = `${R(-8, 1).slice(0, 4)}-01-01`;
   const mesNome = (iso: string) => new Date(iso + 'T12:00:00').toLocaleDateString('pt-BR', { month: 'long', year: 'numeric' });
   db.transacao(() => {
     // ---------- configurações ----------
@@ -159,10 +162,10 @@ export function semear(): DB {
     db.inserir('tiposDespesa', { id: 'td-cons', nome: 'Material de Consumo', descricao: 'Material de limpeza, escritório e consumo', ativo: true, contaContabilId: cc('5.1.1.2.0001') });
 
     // ---------- contas bancárias ----------
-    db.inserir('contasBancarias', { id: 'cb-caixa', escolaId: ESC, bancoId: 'bco-000', agencia: '0000', conta: '00000', tipoConta: 'Conta Movimento', tipoRecursoId: 'tr-pdde-cap', descricao: 'Dinheiro em Especie', saldoInicial: 0, dataSaldo: R(-12, 1), contaContabilId: cc('1.1.1.1.0001') });
-    db.inserir('contasBancarias', { id: 'cb-apl', escolaId: ESC, bancoId: 'bco-001', agencia: '0001', conta: '00000-1', tipoConta: 'Conta Aplicação', tipoRecursoId: 'tr-pdde-cus', descricao: 'C/Aplicação PDDE', saldoInicial: 1900, dataSaldo: R(-12, 1), contaContabilId: cc('1.1.1.2.0002') });
-    db.inserir('contasBancarias', { id: 'cb-mov', escolaId: ESC, bancoId: 'bco-001', agencia: '0001', conta: '00000-1', tipoConta: 'Conta Movimento', tipoRecursoId: 'tr-pdde-cus', descricao: 'C/Movimento PDDE', saldoInicial: 8900, dataSaldo: R(-12, 1), contaContabilId: cc('1.1.1.2.0001') });
-    criarLancamento({ escolaId: ESC, data: R(-12, 1), historico: 'Saldo de abertura das contas bancárias', tipo: 'Manual', itens: [D(cc('1.1.1.2.0001'), 8900), D(cc('1.1.1.2.0002'), 1900), C(cc('2.3.1.1.0001'), 10800)], status: 'Conciliado' });
+    db.inserir('contasBancarias', { id: 'cb-caixa', escolaId: ESC, bancoId: 'bco-000', agencia: '0000', conta: '00000', tipoConta: 'Conta Movimento', tipoRecursoId: 'tr-pdde-cap', descricao: 'Dinheiro em Especie', saldoInicial: 0, dataSaldo: ABERTURA, contaContabilId: cc('1.1.1.1.0001') });
+    db.inserir('contasBancarias', { id: 'cb-apl', escolaId: ESC, bancoId: 'bco-001', agencia: '0001', conta: '00000-1', tipoConta: 'Conta Aplicação', tipoRecursoId: 'tr-pdde-cus', descricao: 'C/Aplicação PDDE', saldoInicial: 1900, dataSaldo: ABERTURA, contaContabilId: cc('1.1.1.2.0002') });
+    db.inserir('contasBancarias', { id: 'cb-mov', escolaId: ESC, bancoId: 'bco-001', agencia: '0001', conta: '00000-1', tipoConta: 'Conta Movimento', tipoRecursoId: 'tr-pdde-cus', descricao: 'C/Movimento PDDE', saldoInicial: 8900, dataSaldo: ABERTURA, contaContabilId: cc('1.1.1.2.0001') });
+    criarLancamento({ escolaId: ESC, data: ABERTURA, historico: 'Saldo de abertura das contas bancárias', tipo: 'Manual', itens: [D(cc('1.1.1.2.0001'), 8900), D(cc('1.1.1.2.0002'), 1900), C(cc('2.3.1.1.0001'), 10800)], status: 'Conciliado' });
 
     // ---------- fornecedores ----------
     const forn = (id: string, razaoSocial: string, nomeFantasia: string, base: string, agric: '' | 'SIM' | 'NÃO', extra: object = {}) =>
@@ -213,6 +216,8 @@ export function semear(): DB {
     db.inserir('contratos', { id: 'ct-019', ataId: 'ata-007', escolaId: ESC, centralId: 'cen-bico', numero: '019/2026', data: R(-8, 8), inicioVigencia: R(-8, 10), fimVigencia: addDias(H, 10), observacoes: 'Chamada pública agricultura familiar', numeroProcesso: '2026.0040', itens: [
       { id: uid(), produtoId: 'pr-alface', nome: 'ALFACE KG', unidade: 'KG', quantidade: 150, fornecedorId: 'fo-sitio', valorUnitario: 23.4 },
       { id: uid(), produtoId: 'pr-acerola', nome: 'POLPA DE ACEROLA 1KG', unidade: 'KG', quantidade: 90, fornecedorId: 'fo-frutas', valorUnitario: 14.22 }] });
+
+    db.lista('atas').filter((x) => x.aprovado && x.escolaId === ESC && x.fimVigencia >= H).forEach((x) => criarContratoDaAta(x)); // ATA003 aparece em Contratos para completar
 
     // ---------- estoque ----------
     const loteCentral = (id: string, produtoId: string, codigo: string, nome: string, qtd: number, vu: number, data: string) =>

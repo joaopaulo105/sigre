@@ -1,4 +1,4 @@
-// Relatórios contábeis: Balancete, Balanço Patrimonial (ITG 1000), DRE e Livro Razão — com exportação PDF/Excel.
+// Relatórios contábeis: Balancete, Balanço Patrimonial (ITG 2002), DRE e Livro Razão — com exportação PDF/Excel.
 import { useMemo, useState } from 'react';
 import { FileSpreadsheet, FileText } from 'lucide-react';
 import { useAuth } from '../../context/auth';
@@ -10,7 +10,7 @@ import { exportarExcel, exportarPDF } from '../../lib/arquivos';
 import { Button, Card, Checkbox, Field, Input, Select, cx } from '../../components/ui';
 
 type Rel = 'balancete' | 'balanco' | 'dre' | 'razao';
-const NOMES: Record<Rel, string> = { balancete: 'Balancete por Período', balanco: 'Balanço Patrimonial (ITG1000)', dre: 'DRE (Contas de Resultado)', razao: 'Livro Razão' };
+const NOMES: Record<Rel, string> = { balancete: 'Balancete por Período', balanco: 'Balanço Patrimonial (ITG 2002)', dre: 'DRE (Contas de Resultado)', razao: 'Livro Razão' };
 const VAZIO: Record<Rel, string> = {
   balancete: 'Defina o período e clique em Gerar Relatório para exibir o balancete.',
   balanco: 'Defina o período e clique em Gerar Relatório para exibir o Balanço Patrimonial.',
@@ -18,12 +18,16 @@ const VAZIO: Record<Rel, string> = {
   razao: 'Selecione uma conta (ou Todas as contas), defina o período e clique em Gerar Relatório para exibir o Livro Razão.',
 };
 const zerada = (l: LinhaSaldo) => !l.anterior && !l.debitos && !l.creditos && !l.atual;
+const inicioAno = () => `${hoje().slice(0, 4)}-01-01`;
 const inicioMes = () => `${hoje().slice(0, 7)}-01`;
 const fimMes = () => { const d = new Date(+hoje().slice(0, 4), +hoje().slice(5, 7), 0); return `${hoje().slice(0, 7)}-${String(d.getDate()).padStart(2, '0')}`; };
 
+/** Coluna com o número do lançamento: é um número de controle, nunca um valor em reais */
+const NUMERO_LANC = 'Nº. do Lanç.';
+
 type Resultado =
   | { tipo: 'balancete'; linhas: LinhaSaldo[] }
-  | { tipo: 'balanco'; ativo: LinhaSaldo[]; passivo: LinhaSaldo[]; totalAtivo: number; totalPassivo: number; resultadoAberto: number }
+  | { tipo: 'balanco'; ativo: LinhaSaldo[]; passivo: LinhaSaldo[]; totalAtivo: number; totalPassivo: number; abertos: { rotulo: string; valor: number }[] }
   | { tipo: 'dre'; receitas: LinhaSaldo[]; despesas: LinhaSaldo[]; totalRec: number; totalDesp: number }
   | { tipo: 'razao'; contas: ReturnType<typeof livroRazao> };
 
@@ -40,6 +44,12 @@ export function AbaRelatorios({ escolaId }: { escolaId: string }) {
   const ordenadas = useMemo(() => [...contas].sort((a, b) => a.codigo.localeCompare(b.codigo, 'pt-BR', { numeric: true })), [contas]);
   const nomeEscola = db.achar('escolas', escolaId)?.nome || escola?.nome || '';
 
+  /** DRE e Balanço abrem no exercício inteiro (o resultado dos dois precisa bater); os outros, no mês atual */
+  function trocarRelatorio(novo: Rel) {
+    setRel(novo); setRes(null);
+    setDe(novo === 'dre' || novo === 'balanco' ? inicioAno() : inicioMes());
+    setAte(fimMes());
+  }
   function gerar() {
     if (de && ate && de > ate) { toast('Período inválido', 'erro', 'A data inicial é maior que a final.'); return; }
     if (rel === 'razao' && !conta) { toast('Selecione a conta', 'erro', 'Escolha uma conta ou "Todas as contas".'); return; }
@@ -51,8 +61,11 @@ export function AbaRelatorios({ escolaId }: { escolaId: string }) {
       const passivo = linhas.filter((l) => ['2', '3'].includes(l.conta.classe));
       const raiz = (ls: LinhaSaldo[]) => soma(ls.filter((l) => l.nivel === 0), (l) => l.atual);
       // Receitas e despesas ainda não encerradas entram no patrimônio social como resultado do exercício
-      const resultadoAberto = round2(soma(linhas.filter((l) => l.conta.tipo === 'Analítica' && ['4', '5', '6'].includes(l.conta.classe)), (l) => l.creditos - l.debitos));
-      r = { tipo: 'balanco', ativo, passivo, totalAtivo: raiz(ativo), totalPassivo: round2(raiz(passivo) + resultadoAberto), resultadoAberto };
+      const semFechamento = (ls: LinhaSaldo[]) => soma(ls.filter((l) => l.conta.tipo === 'Analítica' && ['4', '5', '6'].includes(l.conta.classe)), (l) => l.creditos - l.debitos);
+      const ano = (ate || hoje()).slice(0, 4);
+      const total = semFechamento(linhas), doAno = semFechamento(balancete(escolaId, `${ano}-01-01`, ate));
+      const abertos = [{ rotulo: `Resultado de anos anteriores a ${ano} não encerrado`, valor: round2(total - doAno) }, { rotulo: `Resultado do exercício ${ano} não encerrado`, valor: doAno }].filter((x) => Math.abs(x.valor) >= 0.005);
+      r = { tipo: 'balanco', ativo, passivo, totalAtivo: raiz(ativo), totalPassivo: round2(raiz(passivo) + total), abertos };
     } else if (rel === 'dre') {
       const linhas = balancete(escolaId, de, ate, { ignorarEncerramento: true });
       const receitas = linhas.filter((l) => l.conta.classe === '4').map((l) => ({ ...l, atual: round2(l.creditos - l.debitos) }));
@@ -79,7 +92,7 @@ export function AbaRelatorios({ escolaId }: { escolaId: string }) {
       colunas = ['Código', 'Conta', 'Saldo'];
       linhas = [['', 'ATIVO', ''], ...vis(r.ativo).map((l) => [l.conta.codigo, `${'  '.repeat(l.nivel)}${l.conta.nome}`, l.atual]), ['', 'Total do Ativo', r.totalAtivo], ['', '', ''],
         ['', 'PASSIVO E PATRIMÔNIO SOCIAL', ''], ...vis(r.passivo).map((l) => [l.conta.codigo, `${'  '.repeat(l.nivel)}${l.conta.nome}`, l.atual]),
-        ...(Math.abs(r.resultadoAberto) >= 0.005 ? [['', `Resultado do exercício não encerrado (${r.resultadoAberto >= 0 ? 'superávit' : 'déficit'})`, r.resultadoAberto] as (string | number)[]] : []),
+        ...r.abertos.map((x) => ['', `${x.rotulo} (${x.valor >= 0 ? 'superávit' : 'déficit'})`, x.valor] as (string | number)[]),
         ['', 'Total do Passivo + Patrimônio Social', r.totalPassivo]];
       rodape = [Math.abs(r.totalAtivo - r.totalPassivo) < 0.005 ? 'Ativo = Passivo + Patrimônio Social' : `Diferença: ${brl(r.totalAtivo - r.totalPassivo)}`];
     } else if (r.tipo === 'dre') {
@@ -89,14 +102,14 @@ export function AbaRelatorios({ escolaId }: { escolaId: string }) {
         ['', 'DESPESAS E CUSTOS', ''], ...v2(r.despesas).map((l) => [l.conta.codigo, `${'  '.repeat(l.nivel)}${l.conta.nome}`, l.atual]), ['', 'Total das Despesas', r.totalDesp], ['', '', ''],
         ['', `RESULTADO DO PERÍODO (${r.totalRec - r.totalDesp >= 0 ? 'Superávit' : 'Déficit'})`, round2(r.totalRec - r.totalDesp)]];
     } else {
-      colunas = ['Conta', 'Data', 'Nº', 'Histórico', 'Débito', 'Crédito', 'Saldo'];
+      colunas = ['Conta', 'Data', NUMERO_LANC, 'Histórico', 'Débito', 'Crédito', 'Saldo'];
       linhas = r.contas.flatMap((c) => [[`${c.conta.codigo} - ${c.conta.nome}`, '', '', 'Saldo anterior', '', '', c.anterior] as (string | number)[],
         ...c.linhas.map((l) => ['', dataBR(l.data), l.numero, l.historico, l.debito || '', l.credito || '', l.saldo]), ['', '', '', 'Saldo final', '', '', c.final]]);
     }
     if (formato === 'xlsx') {
       exportarExcel(arquivo, [{ nome: titulo.slice(0, 30), linhas: linhas.map((l) => Object.fromEntries(colunas.map((c, i) => [c, l[i]]))) }]);
     } else {
-      exportarPDF({ titulo, arquivo, subtitulo: `${nomeEscola} • Período: ${periodo}`, colunas, linhas: linhas.map((l) => l.map((x) => (typeof x === 'number' ? brl(x) : x))), rodape, paisagem: r.tipo === 'razao' || r.tipo === 'balancete' });
+      exportarPDF({ titulo, arquivo, subtitulo: `${nomeEscola} • Período: ${periodo}`, colunas, linhas: linhas.map((l) => l.map((x, i) => (typeof x === 'number' && colunas[i] !== NUMERO_LANC ? brl(x) : x))), rodape, minimos: r.tipo === 'razao' ? { 2: 60 } : undefined, paisagem: r.tipo === 'razao' || r.tipo === 'balancete' });
     }
     toast(`${titulo} exportado`);
   }
@@ -104,7 +117,7 @@ export function AbaRelatorios({ escolaId }: { escolaId: string }) {
   return (
     <Card title="Relatórios Contábeis">
       <div className="mb-4 flex flex-wrap items-end gap-3 rounded-lg border border-gray-200 bg-gray-50/60 p-4">
-        <Field label="Relatório" className="w-60"><Select value={rel} onChange={(e) => { setRel(e.target.value as Rel); setRes(null); }}>{(Object.keys(NOMES) as Rel[]).map((k) => <option key={k} value={k}>{NOMES[k]}</option>)}</Select></Field>
+        <Field label="Relatório" className="w-60"><Select value={rel} onChange={(e) => trocarRelatorio(e.target.value as Rel)}>{(Object.keys(NOMES) as Rel[]).map((k) => <option key={k} value={k}>{NOMES[k]}</option>)}</Select></Field>
         {rel === 'razao' && (
           <Field label="Conta" className="w-72"><Select value={conta} onChange={(e) => setConta(e.target.value)} placeholder="Selecione a conta"><option value="todas">Todas as contas</option>{ordenadas.map((c) => <option key={c.id} value={c.id} disabled={c.tipo === 'Sintética'}>{' '.repeat((c.codigo.split('.').length - 1) * 2)}{c.codigo} — {c.nome}</option>)}</Select></Field>
         )}
@@ -175,10 +188,10 @@ function Balanco({ r, ocultar }: { r: Extract<Resultado, { tipo: 'balanco' }>; o
       <div className="grid gap-4 xl:grid-cols-2">
         <Bloco titulo="ATIVO" linhas={vis(r.ativo)} total={r.totalAtivo} rotuloTotal="Total do Ativo" />
         <Bloco titulo="PASSIVO E PATRIMÔNIO SOCIAL" linhas={vis(r.passivo)} total={r.totalPassivo} rotuloTotal="Total do Passivo + Patrimônio Social"
-          extra={Math.abs(r.resultadoAberto) >= 0.005 && <tr className="border-t border-gray-100 bg-yellow-50/70"><td className="p-2" /><td className="p-2 italic">Resultado do exercício não encerrado ({r.resultadoAberto >= 0 ? 'superávit' : 'déficit'})</td><td className="p-2 text-right"><Valor v={r.resultadoAberto} cor /></td></tr>} />
+          extra={r.abertos.map((x) => <tr key={x.rotulo} className="border-t border-gray-100 bg-yellow-50/70"><td className="p-2" /><td className="p-2 italic">{x.rotulo} ({x.valor >= 0 ? 'superávit' : 'déficit'})</td><td className="p-2 text-right"><Valor v={x.valor} cor /></td></tr>)} />
       </div>
       <p className={cx('mt-3 text-center text-xs font-semibold', ok ? 'text-ok' : 'text-danger')}>{ok ? 'Ativo = Passivo + Patrimônio Social' : `Diferença entre Ativo e Passivo + PS: ${brl(r.totalAtivo - r.totalPassivo)}`}</p>
-      <p className="mt-1 text-center text-[11px] text-gray-500">Estrutura conforme ITG 1000 (modelo simplificado para pequenas entidades).</p>
+      <p className="mt-1 text-center text-[11px] text-gray-500">Estrutura conforme a ITG 2002 – Entidade sem Finalidade de Lucros.</p>
     </>
   );
 }
@@ -203,7 +216,7 @@ function Razao({ contas }: { contas: ReturnType<typeof livroRazao> }) {
         <div key={c.conta.id} className="overflow-hidden rounded-lg border border-gray-200">
           <div className="flex flex-wrap items-center justify-between gap-2 border-b border-linha bg-painel-2 px-3 py-2 text-sm text-texto"><b>{c.conta.codigo} — {c.conta.nome}</b><span className="text-xs opacity-80">Natureza {c.conta.natureza}</span></div>
           <table className="w-full text-sm">
-            <thead className="bg-gray-50"><tr><th className={th}>Data</th><th className={th}>Nº</th><th className={th}>Histórico</th><th className={cx(th, 'text-right')}>Débito</th><th className={cx(th, 'text-right')}>Crédito</th><th className={cx(th, 'text-right')}>Saldo</th></tr></thead>
+            <thead className="bg-gray-50"><tr><th className={th}>Data</th><th className={cx(th, 'whitespace-nowrap')}>{NUMERO_LANC}</th><th className={th}>Histórico</th><th className={cx(th, 'text-right')}>Débito</th><th className={cx(th, 'text-right')}>Crédito</th><th className={cx(th, 'text-right')}>Saldo</th></tr></thead>
             <tbody>
               <tr className="border-t border-gray-100 bg-gray-50/60 italic"><td className="p-2" colSpan={5}>Saldo anterior</td><td className="p-2 text-right"><Valor v={c.anterior} cor /></td></tr>
               {c.linhas.map((l, i) => <tr key={i} className="border-t border-gray-100"><td className="p-2">{dataBR(l.data)}</td><td className="p-2 text-gray-500">{l.numero}</td><td className="p-2">{l.historico}</td><td className="p-2 text-right text-danger">{l.debito ? brl(l.debito) : ''}</td><td className="p-2 text-right text-positivo">{l.credito ? brl(l.credito) : ''}</td><td className="p-2 text-right font-semibold"><Valor v={l.saldo} cor /></td></tr>)}

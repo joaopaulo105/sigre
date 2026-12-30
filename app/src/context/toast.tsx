@@ -1,6 +1,7 @@
 // Avisos rápidos no canto da tela ("CSV exportado com sucesso!" etc.).
-import { createContext, useCallback, useContext, useState, type ReactNode } from 'react';
+import { createContext, useCallback, useContext, useEffect, useState, type ReactNode } from 'react';
 import { CircleCheck, CircleX, Info, X } from 'lucide-react';
+import { ErroRegra } from '../lib/erros';
 
 type Tipo = 'sucesso' | 'erro' | 'info';
 interface Aviso { id: number; tipo: Tipo; texto: string; sub?: string }
@@ -15,6 +16,19 @@ export function ToastProvider({ children }: { children: ReactNode }) {
     setAvisos((a) => [...a, { id, tipo, texto, sub }]);
     setTimeout(() => setAvisos((a) => a.filter((x) => x.id !== id)), 4200);
   }, []);
+  // Regras de negócio que barram uma operação (ex.: exercício encerrado) aparecem como aviso em qualquer tela
+  useEffect(() => {
+    const mostrar = (ev: Event, erro: unknown) => {
+      if (!(erro instanceof ErroRegra)) return;
+      ev.preventDefault();
+      toast(erro.message, 'erro', erro.detalhe);
+    };
+    const erro = (ev: ErrorEvent) => mostrar(ev, ev.error);
+    const promessa = (ev: PromiseRejectionEvent) => mostrar(ev, ev.reason);
+    window.addEventListener('error', erro);
+    window.addEventListener('unhandledrejection', promessa);
+    return () => { window.removeEventListener('error', erro); window.removeEventListener('unhandledrejection', promessa); };
+  }, [toast]);
   return (
     <Ctx.Provider value={toast}>
       {children}

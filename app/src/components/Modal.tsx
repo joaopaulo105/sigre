@@ -18,7 +18,7 @@ export function Modal({ aberto, onFechar, titulo, icone, tamanho = 'md', childre
   }, [aberto, onFechar]);
   if (!aberto) return null;
   return (
-    <div className="fixed inset-0 z-50 flex items-start justify-center overflow-y-auto bg-[#010a14]/75 p-4 pt-[6vh] backdrop-blur-[2px]" onMouseDown={(e) => e.target === e.currentTarget && onFechar()}>
+    <div className="fixed inset-0 z-50 !m-0 flex items-start justify-center overflow-y-auto bg-[#010a14]/75 p-4 pt-[6vh] backdrop-blur-[2px]" onMouseDown={(e) => e.target === e.currentTarget && onFechar()}>
       <div role="dialog" aria-modal="true" className={cx('relative flex max-h-[88vh] w-full flex-col overflow-hidden rounded-xl border border-linha bg-painel shadow-2xl shadow-black/50', TAMANHOS[tamanho])}>
         <span className="linha-confluencia absolute inset-x-0 top-0 h-[2px]" aria-hidden />
         <header className={cx('flex items-center justify-between border-b border-linha px-5 py-3 text-texto', !cabecalhoClaro && 'bg-painel-2')}>

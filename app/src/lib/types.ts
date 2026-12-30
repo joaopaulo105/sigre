@@ -13,6 +13,8 @@ export interface Escola extends Base {
   cpfResponsavel: string; email: string; telefone: string; endereco: string; cidade: string;
   centralId?: string; fontePagadoraId?: string; logo?: string;
   contador: string; crcContador: string; crcOrganizacao: string; cnpjContador: string; ativo: boolean;
+  /** Permite lançar nota fiscal sem contrato vigente ou com itens fora da ATA/contrato (padrão: não permite) */
+  permitirNFSemContrato?: boolean;
 }
 
 export type Acao = 'sidebar' | 'visualizar' | 'cadastrar' | 'editar' | 'excluir';
@@ -26,6 +28,8 @@ export interface Perfil extends Base {
 export interface Usuario extends Base {
   nome: string; email: string; senha: string; matricula: string; perfil: string;
   escolaId?: string; centralId?: string; ativo: boolean;
+  /** Acessos próprios deste login. Sem isso, valem os acessos do perfil. */
+  permissoes?: Record<string, PermModulo>;
 }
 
 export const UNIDADES = [
@@ -48,6 +52,8 @@ export interface NotaFiscal extends Base {
   valorTotal: number; valorProdutos: number; itens: ItemNF[]; programacaoFinanceira?: string; contratoId?: string;
   tipoDespesaId?: string; tipoAplicacaoId?: string; observacoes: string; origem: 'Manual' | 'XML'; contaPagarId?: string;
 }
+/** Liga o item de um fornecedor (como vem no XML) ao produto do contrato, para a próxima nota já vir preenchida */
+export interface VinculoItemNF extends Base { escolaId: string; cnpj: string; codigo: string; nome: string; produtoId: string }
 /** Lote de estoque gerado por uma entrada (nota fiscal ou transferência). */
 export interface Lote extends Base {
   escolaId: string; notaId?: string; produtoId?: string; codigo: string; nome: string; unidade: string;
@@ -117,6 +123,8 @@ export interface Lancamento extends Base {
   escolaId: string; numero: number; data: string; historico: string; tipo: 'Automático' | 'Manual';
   status: 'Pendente' | 'Conciliado'; origem?: { tipo: string; id: string; rotulo: string }; itens: ItemLanc[];
 }
+/** Lançamento excluído: guarda o número e os dados originais para auditoria. O número nunca é reaproveitado. */
+export interface LancamentoExcluido extends Lancamento { excluidoEm: string; excluidoPor: string; motivo: string }
 export interface Encerramento extends Base { escolaId: string; ano: number; data: string; contaId: string; lancamentoId: string }
 export interface OpcaoPlano { codigo: string; nome: string; ordem: number; cor?: string }
 export interface ConfigPlano { classes: OpcaoPlano[]; tipos: OpcaoPlano[]; naturezas: OpcaoPlano[] }
@@ -137,12 +145,14 @@ export interface TermoDoacao extends Base {
 export interface RelatorioGerado extends Base { nome: string; data: string; geradoPor: string }
 
 export interface DB {
+  /** Versão da estrutura dos dados (ver migracao.ts) */
+  versao: number;
   centrais: Central[]; fontesPagadoras: FontePagadora[]; escolas: Escola[]; perfis: Perfil[]; usuarios: Usuario[];
-  produtos: Produto[]; fornecedores: Fornecedor[]; notasFiscais: NotaFiscal[]; lotes: Lote[]; movEstoque: MovEstoque[];
+  produtos: Produto[]; fornecedores: Fornecedor[]; notasFiscais: NotaFiscal[]; vinculosItemNF: VinculoItemNF[]; lotes: Lote[]; movEstoque: MovEstoque[];
   historicoEstoque: HistoricoEstoque[]; bancos: Banco[]; contasBancarias: ContaBancaria[]; transacoes: Transacao[];
   ofxImportacoes: OfxImportacao[]; contasPagar: ContaPagar[]; recursosReceber: RecursoReceber[]; tiposRecurso: TipoRecurso[];
   tiposAplicacao: TipoAplicacao[]; tiposDespesa: TipoDespesa[]; atas: Ata[]; historicoAtas: HistoricoAta[]; transferenciasSaldo: TransferenciaSaldo[];
-  contratos: Contrato[]; contasContabeis: ContaContabil[]; lancamentos: Lancamento[]; encerramentos: Encerramento[];
+  contratos: Contrato[]; contasContabeis: ContaContabil[]; lancamentos: Lancamento[]; lancamentosExcluidos: LancamentoExcluido[]; encerramentos: Encerramento[];
   configPlano: ConfigPlano; patrimonio: ItemPatrimonio[]; patrCategorias: string[]; patrLocais: string[]; patrEstados: string[];
   movPatrimonio: MovPatrimonio[]; baixasPatrimonio: BaixaPatrimonio[]; transfPatrimonio: TransfPatrimonio[];
   termosDoacao: TermoDoacao[]; relatoriosPatrimonio: RelatorioGerado[];

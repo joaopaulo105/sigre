@@ -94,6 +94,7 @@ function AbaEscolas() {
             <CampoLeitura rotulo="Telefone" valor={ver.telefone} /><CampoLeitura rotulo="Endereço" valor={ver.endereco} />
             <CampoLeitura rotulo="Cidade/Estado" valor={ver.cidade} /><CampoLeitura rotulo="Central de Compras" valor={centrais.find((c) => c.id === ver.centralId)?.nome} />
             <CampoLeitura rotulo="Fonte Pagadora" valor={fontes.find((f) => f.id === ver.fontePagadoraId)?.nome} />
+            <CampoLeitura rotulo="Nota fiscal sem contrato ou com itens fora da ATA" valor={ver.permitirNFSemContrato ? 'Permitir' : 'Não permitir'} />
           </div>
           <h3 className="mb-2 mt-4 border-t border-gray-200 pt-3 text-sm font-bold text-navy-900">Dados do Contador / Escritório</h3>
           <div className="grid gap-3 sm:grid-cols-2">
@@ -174,7 +175,11 @@ function FormEscola({ escola, onFechar }: { escola?: Escola; onFechar: () => voi
         <Field label="CRC da organização"><Input value={v.crcOrganizacao} onChange={(e) => set('crcOrganizacao', e.target.value)} /></Field>
         <Field label="CNPJ da empresa do contador" error={erros.cnpjContador}><Input placeholder="XX.XXX.XXX/XXXX-XX" value={v.cnpjContador} onChange={(e) => set('cnpjContador', mascaraCNPJ(e.target.value))} /></Field>
       </div>
-      <div className="mt-3"><Checkbox label="Escola ativa" checked={v.ativo} onChange={(c) => set('ativo', c)} /></div>
+      <h3 className="mb-2 mt-4 border-t border-gray-200 pt-3 text-sm font-bold text-navy-900">Regras de Nota Fiscal</h3>
+      <Field label="Nota fiscal sem contrato vigente ou com itens fora da ATA e do contrato" hint="Vale para a importação de XML e para o lançamento manual no Estoque" className="sm:max-w-md">
+        <Select value={v.permitirNFSemContrato ? 'sim' : 'nao'} onChange={(e) => set('permitirNFSemContrato', e.target.value === 'sim')}><option value="nao">Não permitir</option><option value="sim">Permitir</option></Select>
+      </Field>
+      <div className="mt-4"><Checkbox label="Escola ativa" checked={v.ativo} onChange={(c) => set('ativo', c)} /></div>
     </Modal>
   );
 }

@@ -4,7 +4,7 @@ import { Building, ChartColumn, Check, CircleCheck, Info, Lock, Pencil, Plus, Sc
 import { useAuth } from '../../context/auth';
 import { useToast } from '../../context/toast';
 import { db, useDB } from '../../lib/db';
-import { MODULOS, permNenhuma } from '../../lib/perms';
+import { MODULOS, alternarAcesso, matrizCompleta, permNenhuma } from '../../lib/perms';
 import { semAcento } from '../../lib/format';
 import type { Acao, Perfil, PermModulo } from '../../lib/types';
 import { Aviso, Button, Card, Field, IconBtn, Input, Select, Toggle, cx } from '../../components/ui';
@@ -29,9 +29,7 @@ export function AbaPermissoes() {
   const travado = perfil?.chave === 'administrador_master';
   const podeEditar = pode('configuracoes', 'editar') && !travado;
   // Permissões salvas do perfil escolhido, completadas com "sem acesso" nos módulos que faltarem
-  const salva = useMemo<Record<string, PermModulo>>(() => (perfil ? Object.fromEntries(MODULOS.map((m) => [m.chave, {
-    ...permNenhuma(m.subs), ...(perfil.modulos?.[m.chave] || {}), subs: { ...permNenhuma(m.subs).subs, ...(perfil.modulos?.[m.chave]?.subs || {}) },
-  }])) : {}), [perfil]);
+  const salva = useMemo<Record<string, PermModulo>>(() => (perfil ? matrizCompleta(perfil.modulos) : {}), [perfil]);
   useEffect(() => setMatriz(salva), [salva]);
   const alterado = !!perfil && JSON.stringify(matriz) !== JSON.stringify(salva);
   async function trocarPerfil(id: string) {
@@ -40,22 +38,13 @@ export function AbaPermissoes() {
   }
 
   function alternar(mod: string, acao: Acao | `sub:${string}`, valor: boolean) {
-    setMatriz((m) => {
-      const atual = { ...m[mod] };
-      if (acao.startsWith('sub:')) atual.subs = { ...atual.subs, [acao.slice(4)]: valor };
-      else {
-        atual[acao as Acao] = valor;
-        // Coerência: editar/excluir/cadastrar exigem visualizar; sem sidebar o módulo some do menu
-        if (valor && acao !== 'sidebar' && acao !== 'visualizar') atual.visualizar = true;
-        if (!valor && acao === 'visualizar') { atual.cadastrar = false; atual.editar = false; atual.excluir = false; }
-      }
-      return { ...m, [mod]: atual };
-    });
+    setMatriz((m) => alternarAcesso(m, mod, acao, valor));
   }
   function salvar() {
     if (!perfil) return;
     db.atualizar('perfis', perfil.id, { modulos: matriz });
-    toast('Permissões salvas com sucesso!', 'sucesso', `Perfil ${perfil.nome}: ${MODULOS.filter((m) => matriz[m.chave]?.sidebar).length} módulos ativos. Aplicado imediatamente.`);
+    const proprios = usuarios.filter((u) => u.perfil === perfil.chave && u.permissoes).length;
+    toast('Permissões salvas com sucesso!', 'sucesso', `Perfil ${perfil.nome}: ${MODULOS.filter((m) => matriz[m.chave]?.sidebar).length} módulos ativos. Aplicado imediatamente.${proprios ? ` ${proprios} usuário(s) com acessos próprios não mudam.` : ''}`);
   }
   async function excluirPerfil(p: Perfil) {
     const n = usuarios.filter((u) => u.perfil === p.chave).length;

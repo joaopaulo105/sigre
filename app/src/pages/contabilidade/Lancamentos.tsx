@@ -1,14 +1,15 @@
 // Lançamentos contábeis (partidas dobradas) e conciliação bancária da contabilidade.
 import { useMemo, useState } from 'react';
-import { CircleCheck, CircleX, Download, Eye, FileText, List, Pencil, Plus, Trash2, TriangleAlert, Undo2, WandSparkles } from 'lucide-react';
+import { Archive, CircleCheck, CircleX, Download, Eye, FileText, List, Pencil, Plus, Trash2, TriangleAlert, Undo2, WandSparkles } from 'lucide-react';
 import { useAuth } from '../../context/auth';
 import { useToast } from '../../context/toast';
 import { db, useDB } from '../../lib/db';
-import { brl, contem, dataBR, dentro, hoje, round2, uid } from '../../lib/format';
-import { balanceado, contasSemRelacionamento, criarLancamento, relacionamentoDaConta, totalC, totalD } from '../../lib/contabil';
+import { brl, contem, dataBR, dataHoraBR, dentro, hoje, round2, uid } from '../../lib/format';
+import { anoEncerrado, atualizarLancamento, balanceado, contasSemRelacionamento, criarLancamento, excluirLancamento, relacionamentoDaConta, totalC, totalD } from '../../lib/contabil';
 import { exportarExcel, exportarPDF } from '../../lib/arquivos';
-import type { ItemLanc, Lancamento } from '../../lib/types';
+import type { ItemLanc, Lancamento, LancamentoExcluido } from '../../lib/types';
 import { Aviso, Badge, Button, Card, Field, IconBtn, Input, Select, SubTabs, cx, tomStatus } from '../../components/ui';
+import { InputMoeda } from '../../components/InputMoeda';
 import { DataTable } from '../../components/DataTable';
 import { BlocoDetalhes, Detalhe, Modal, RodapeForm, useConfirmar } from '../../components/Modal';
 
@@ -37,7 +38,9 @@ export function AbaLancamentos({ escolaId }: { escolaId: string }) {
   const lancamentos = useDB((s) => s.lancamentos);
   const contas = useDB((s) => s.contasContabeis);
   useDB((s) => s.fornecedores); useDB((s) => s.contasBancarias); useDB((s) => s.fontesPagadoras); useDB((s) => s.tiposDespesa); useDB((s) => s.tiposRecurso);
-  const [sub, setSub] = useState<'todos' | 'sem'>('todos');
+  const excluidos = useDB((s) => s.lancamentosExcluidos);
+  useDB((s) => s.encerramentos);
+  const [sub, setSub] = useState<'todos' | 'sem' | 'excluidos'>('todos');
   const vazioF = { busca: '', status: '', tipo: '', conta: '', de: '', ate: '' };
   const [f, setF] = useState(vazioF);
   const [form, setForm] = useState<{ l?: Lancamento } | null>(null);
@@ -50,17 +53,29 @@ export function AbaLancamentos({ escolaId }: { escolaId: string }) {
     if (f.conta) return l.itens.some((i) => { const c = contas.find((x) => x.id === i.contaId); return !!c && (c.codigo.startsWith(f.conta.trim()) || contem(c.nome, f.conta)); });
     return true;
   }).sort((a, b) => b.data.localeCompare(a.data) || b.numero - a.numero), [daEscola, sub, semRel, f, contas]);
+  const listaExcluidos = useMemo(() => excluidos.filter((l) => l.escolaId === escolaId && (contem(l.historico, f.busca) || contem(l.motivo, f.busca)) && (!f.tipo || l.tipo === f.tipo) && dentro(l.data, f.de, f.ate))
+    .sort((a, b) => b.excluidoEm.localeCompare(a.excluidoEm)), [excluidos, escolaId, f]);
+  const qtdExcluidos = useMemo(() => excluidos.filter((l) => l.escolaId === escolaId).length, [excluidos, escolaId]);
   const qtdSem = useMemo(() => daEscola.filter((l) => l.itens.some((i) => semRel.has(i.contaId))).length, [daEscola, semRel]);
+
+  const fechado = (l: Lancamento) => anoEncerrado(l.escolaId, l.data);
 
   async function excluir(l: Lancamento) {
     if (l.origem?.tipo === 'Encerramento') { toast('Lançamento de encerramento', 'erro', 'Exclua o encerramento na aba Encerramento.'); return; }
-    if (!(await confirmar({ titulo: 'Excluir lançamento', mensagem: <><p>Excluir o lançamento <b>Nº {l.numero}</b> — {l.historico}?</p>{l.tipo === 'Automático' && <p className="mt-2 text-xs text-gray-500">Ele foi gerado automaticamente ({l.origem?.rotulo}). O documento de origem continua existindo e pode gerar o lançamento de novo se for alterado.</p>}</>, confirmar: 'Excluir' }))) return;
-    db.remover('lancamentos', l.id);
-    toast('Lançamento excluído');
+    if (!(await confirmar({ titulo: 'Excluir lançamento', mensagem: <><p>Excluir o lançamento <b>Nº {l.numero}</b> — {l.historico}?</p><p className="mt-2 text-xs text-gray-500">O número não será reaproveitado e o lançamento fica guardado na aba Excluídos, para auditoria.</p>{l.tipo === 'Automático' && <p className="mt-2 text-xs text-gray-500">Ele foi gerado automaticamente ({l.origem?.rotulo}). O documento de origem continua existindo e pode gerar o lançamento de novo se for alterado.</p>}</>, confirmar: 'Excluir' }))) return;
+    excluirLancamento(l.id, 'Excluído em Lançamentos');
+    toast('Lançamento excluído', 'sucesso', `O Nº ${l.numero} ficou guardado em Excluídos.`);
   }
   function exportar() {
+    if (sub === 'excluidos') {
+      exportarExcel('lancamentos_excluidos', [{ nome: 'Excluídos', linhas: listaExcluidos.map((l) => ({
+        'Nº. do Lanç.': l.numero, Data: dataBR(l.data), Tipo: l.tipo, Histórico: l.historico, Origem: l.origem?.rotulo || 'Sem origem', Valor: totalD(l),
+        'Excluído em': dataHoraBR(l.excluidoEm), 'Excluído por': l.excluidoPor, Motivo: l.motivo })) }]);
+      toast(`${listaExcluidos.length} lançamento(s) exportado(s)`);
+      return;
+    }
     const linhas = lista.flatMap((l) => l.itens.map((i) => ({
-      Número: l.numero, Data: dataBR(l.data), Tipo: l.tipo, Status: l.status, Histórico: l.historico, Origem: l.origem?.rotulo || 'Sem origem',
+      'Nº. do Lanç.': l.numero, Data: dataBR(l.data), Tipo: l.tipo, Status: l.status, Histórico: l.historico, Origem: l.origem?.rotulo || 'Sem origem',
       Conta: codigoConta(i.contaId), 'Nome da Conta': contas.find((c) => c.id === i.contaId)?.nome || '', Débito: i.natureza === 'D' ? i.valor : '', Crédito: i.natureza === 'C' ? i.valor : '',
     })));
     exportarExcel('lancamentos_contabeis', [{ nome: 'Lançamentos', linhas }]);
@@ -73,7 +88,8 @@ export function AbaLancamentos({ escolaId }: { escolaId: string }) {
         {pode('contabilidade', 'cadastrar') && <Button icon={<Plus size={15} />} onClick={() => setForm({})}>Novo Lançamento</Button>}
       </div>
       <Card title="Lançamentos Contábeis">
-        <SubTabs ativa={sub} onChange={setSub} abas={[{ id: 'todos', label: 'Todos os lançamentos', icon: <List size={13} />, count: daEscola.length }, { id: 'sem', label: 'Sem relacionamento', icon: <TriangleAlert size={13} />, count: qtdSem }]} />
+        <SubTabs ativa={sub} onChange={setSub} abas={[{ id: 'todos', label: 'Todos os lançamentos', icon: <List size={13} />, count: daEscola.length }, { id: 'sem', label: 'Sem relacionamento', icon: <TriangleAlert size={13} />, count: qtdSem }, { id: 'excluidos', label: 'Excluídos', icon: <Archive size={13} />, count: qtdExcluidos }]} />
+        {sub === 'excluidos' && <Aviso className="mb-3">Lançamentos excluídos ficam guardados para auditoria. Eles não entram nos relatórios e o número deles não é usado de novo.</Aviso>}
         {sub === 'sem' && <Aviso className="mb-3" tipo="warn">Lançamentos que usam contas analíticas sem vínculo com Conta Bancária, Fonte Pagadora, Fornecedor, Tipo de Despesa ou Tipo de Recurso. Vincule as contas na aba Contas.</Aviso>}
         <div className="mb-4 rounded-lg border border-gray-200 bg-gray-50/60 p-4">
           <p className="mb-2 text-sm font-semibold text-gray-700">Filtros</p>
@@ -89,7 +105,8 @@ export function AbaLancamentos({ escolaId }: { escolaId: string }) {
             <div className="flex items-end"><Button variant="outline" icon={<CircleX size={14} />} onClick={() => setF(vazioF)}>Limpar</Button></div>
           </div>
         </div>
-        <DataTable dados={lista} porPagina={15} vazio="Nenhum lançamento registrado" colunas={[
+        {sub === 'excluidos' ? <TabelaExcluidos lista={listaExcluidos} /> : <DataTable dados={lista} porPagina={15} vazio="Nenhum lançamento registrado" colunas={[
+          { chave: 'numero', titulo: 'Nº. do Lanç.', ordenavel: true, valor: (l) => l.numero, render: (l) => <span className="tabular-nums text-gray-600">{l.numero}</span> },
           { chave: 'data', titulo: 'Data', ordenavel: true, render: (l) => <b className="text-gray-800">{dataBR(l.data)}</b> },
           { chave: 'tipo', titulo: 'Tipo', render: (l) => <Badge tone={tomStatus(l.tipo)}>{l.tipo}</Badge> },
           { chave: 'status', titulo: 'Status', render: (l) => <Badge tone={tomStatus(l.status)}>{l.status}</Badge> },
@@ -101,14 +118,29 @@ export function AbaLancamentos({ escolaId }: { escolaId: string }) {
             <div className="flex items-center justify-center gap-1.5">
               <IconBtn tone="view" title="Visualizar" onClick={() => setVer(l)}><Eye size={14} /></IconBtn>
               <IconBtn tone="pdf" title="Gerar PDF" onClick={() => pdfLancamento(l, escola?.nome)}><FileText size={13} /></IconBtn>
-              {pode('contabilidade', 'editar') && <IconBtn tone="edit" title="Editar" onClick={() => setForm({ l })}><Pencil size={13} /></IconBtn>}
-              {pode('contabilidade', 'excluir') && <IconBtn tone="delete" title="Excluir" onClick={() => excluir(l)}><Trash2 size={13} /></IconBtn>}
+              {pode('contabilidade', 'editar') && <IconBtn tone="edit" title={fechado(l) ? `Exercício ${l.data.slice(0, 4)} encerrado` : 'Editar'} disabled={fechado(l)} onClick={() => setForm({ l })}><Pencil size={13} /></IconBtn>}
+              {pode('contabilidade', 'excluir') && <IconBtn tone="delete" title={fechado(l) ? `Exercício ${l.data.slice(0, 4)} encerrado` : 'Excluir'} disabled={fechado(l)} onClick={() => excluir(l)}><Trash2 size={13} /></IconBtn>}
             </div>) },
-        ]} />
+        ]} />}
       </Card>
       {form && <FormLancamento l={form.l} escolaId={escolaId} onFechar={() => setForm(null)} />}
       {ver && <DetalhesLancamento l={lancamentos.find((x) => x.id === ver.id) || ver} onFechar={() => setVer(null)} />}
     </>
+  );
+}
+
+function TabelaExcluidos({ lista }: { lista: LancamentoExcluido[] }) {
+  return (
+    <DataTable dados={lista} porPagina={15} vazio="Nenhum lançamento excluído" colunas={[
+      { chave: 'numero', titulo: 'Nº. do Lanç.', ordenavel: true, valor: (l) => l.numero, render: (l) => <span className="tabular-nums">{l.numero}</span> },
+      { chave: 'data', titulo: 'Data', ordenavel: true, render: (l) => dataBR(l.data) },
+      { chave: 'historico', titulo: 'Histórico', render: (l) => l.historico },
+      { chave: 'origem', titulo: 'Origem', render: (l) => <span className="text-[11px]">{l.origem?.rotulo || '-'}</span> },
+      { chave: 'valor', titulo: 'Valor', alinhar: 'right', valor: (l) => totalD(l), ordenavel: true, render: (l) => brl(totalD(l)) },
+      { chave: 'excluidoEm', titulo: 'Excluído em', ordenavel: true, render: (l) => dataHoraBR(l.excluidoEm) },
+      { chave: 'excluidoPor', titulo: 'Excluído por' },
+      { chave: 'motivo', titulo: 'Motivo', render: (l) => <span className="text-xs">{l.motivo}</span> },
+    ]} />
   );
 }
 
@@ -168,7 +200,8 @@ export function FormLancamento({ l, escolaId, onFechar }: { l?: Lancamento; esco
     if (itens.some((i) => !(i.valor > 0))) { setErro('Informe o valor de todos os itens'); return; }
     if (!itens.some((i) => i.natureza === 'D') || !itens.some((i) => i.natureza === 'C')) { setErro('O lançamento precisa de ao menos um débito e um crédito'); return; }
     if (!ok) { setErro(`Lançamento desbalanceado: diferença de ${brl(Math.abs(tD - tC))}`); return; }
-    if (l) db.atualizar('lancamentos', l.id, { data, historico: historico.trim(), itens });
+    if (anoEncerrado(escolaId, data) || (l && anoEncerrado(escolaId, l.data))) { setErro(`O exercício ${data.slice(0, 4)} está encerrado. Para lançar nesse ano, exclua antes o encerramento.`); return; }
+    if (l) atualizarLancamento(l.id, { data, historico: historico.trim(), itens });
     else criarLancamento({ escolaId, data, historico: historico.trim(), tipo: 'Manual', itens });
     toast(l ? 'Lançamento atualizado!' : 'Lançamento criado com sucesso!', 'sucesso', `Débito ${brl(tD)} = Crédito ${brl(tC)}`);
     onFechar();
@@ -197,7 +230,7 @@ export function FormLancamento({ l, escolaId, onFechar }: { l?: Lancamento; esco
                     </Select>
                   </Field>
                   <Field label={rel ? rel.tipo : 'Descrição da Conta'}><Input readOnly className="bg-gray-50" value={rel ? rel.nome : c?.nome || ''} /></Field>
-                  <Field label="Valor" required><Input type="number" min="0" step="0.01" placeholder="R$ 0,00" value={i.valor} onChange={(e) => setItens(itens.map((x) => (x.id === i.id ? { ...x, valor: e.target.value } : x)))} /></Field>
+                  <Field label="Valor" required><InputMoeda value={i.valor} onValor={(valor) => setItens(itens.map((x) => (x.id === i.id ? { ...x, valor } : x)))} /></Field>
                 </div>
               </div>
             );
@@ -257,9 +290,9 @@ export function AbaConciliacaoContabil({ escolaId }: { escolaId: string }) {
   }
   function relatorio() {
     exportarPDF({
-      titulo: 'Conciliação Contábil', arquivo: 'conciliacao_contabil', paisagem: true,
+      titulo: 'Conciliação Contábil', arquivo: 'conciliacao_contabil', paisagem: true, minimos: { 0: 60 },
       subtitulo: `${escola?.nome || ''} • ${f.de || f.ate ? `Período: ${f.de ? dataBR(f.de) : 'início'} a ${f.ate ? dataBR(f.ate) : 'hoje'}` : 'Todo o período'}${f.conta ? ` • Conta ${codigoConta(f.conta)}` : ''}`,
-      colunas: ['Nº', 'Data', 'Histórico', 'Tipo', 'Valor', 'Débitos', 'Créditos', 'Status'],
+      colunas: ['Nº. do Lanç.', 'Data', 'Histórico', 'Tipo', 'Valor', 'Débitos', 'Créditos', 'Status'],
       linhas: lista.map((l) => [l.numero, dataBR(l.data), l.historico, l.tipo, brl(totalD(l)), contasDoLanc(l, 'D'), contasDoLanc(l, 'C'), l.status]),
       rodape: [`Total: ${lista.length} lançamento(s) • Conciliados: ${conciliados} • Pendentes: ${lista.length - conciliados} • Taxa de conciliação: ${lista.length ? ((conciliados / lista.length) * 100).toFixed(1) : '0.0'}%`],
     });

@@ -12,6 +12,7 @@ import {
 import { exportarExcel } from '../../lib/arquivos';
 import type { ContaPagar, Pagamento, RecursoReceber } from '../../lib/types';
 import { Acoes, Badge, Button, Card, Checkbox, Field, Filtros, IconBtn, Input, Progresso, Select, Textarea, tomStatus } from '../../components/ui';
+import { InputMoeda } from '../../components/InputMoeda';
 import { DataTable } from '../../components/DataTable';
 import { BlocoDetalhes, Detalhe, Modal, RodapeForm, useConfirmar } from '../../components/Modal';
 
@@ -97,8 +98,8 @@ export function ContasFinanceiras({ modo }: { modo: Modo }) {
           <Select value={f.despesa} onChange={(e) => setF({ ...f, despesa: e.target.value })} placeholder="Tipo de Despesa">{tiposDespesa.map((t) => <option key={t.id} value={t.id}>{t.nome}</option>)}</Select>
           <Select value={f.aplicacao} onChange={(e) => setF({ ...f, aplicacao: e.target.value })} placeholder="Tipo de Aplicação">{tiposAplicacao.map((t) => <option key={t.id} value={t.id}>{t.nome}</option>)}</Select>
         </> : <Select value={f.recurso} onChange={(e) => setF({ ...f, recurso: e.target.value })} placeholder="Tipo de Recurso">{tiposRecurso.map((t) => <option key={t.id} value={t.id}>{t.nome}{t.recursoAplicacao ? ` (${nomeTipo(tiposAplicacao, t.tipoAplicacaoId)})` : ''}</option>)}</Select>}
-        <Input type="number" placeholder="Valor mín." value={f.min} onChange={(e) => setF({ ...f, min: e.target.value })} />
-        <Input type="number" placeholder="Valor máx." value={f.max} onChange={(e) => setF({ ...f, max: e.target.value })} />
+        <InputMoeda placeholder="Valor mín." value={f.min} onValor={(min) => setF({ ...f, min })} />
+        <InputMoeda placeholder="Valor máx." value={f.max} onValor={(max) => setF({ ...f, max })} />
         <Select value={f.status} onChange={(e) => setF({ ...f, status: e.target.value })}>
           <option value="Pendente">{P ? 'Pendente' : 'Pendentes'}</option>{P && <option value="Vencida">Vencidas</option>}<option value="Quitada">{P ? 'Pagas' : 'Recebidos'}</option><option value="">Todos</option>
         </Select>
@@ -180,7 +181,7 @@ function FormConta({ modo, reg, onFechar }: { modo: Modo; reg?: Registro; onFech
         </div>
         <Field label="Data do Lançamento" hint={`Data em que a ${P ? 'conta' : 'receita'} foi lançada (opcional - padrão: data atual)`}><Input type="date" value={v.lancamento} onChange={(e) => set('lancamento', e.target.value)} /></Field>
         <div className="grid gap-3 sm:grid-cols-2">
-          <Field label="Valor" required error={erros.valor}><Input type="number" min="0" step="0.01" value={v.valor} onChange={(e) => set('valor', e.target.value)} placeholder="0,00" /></Field>
+          <Field label="Valor" required error={erros.valor}><InputMoeda value={v.valor} onValor={(x) => set('valor', x)} /></Field>
           <Field label="Número do Documento"><Input value={v.doc} onChange={(e) => set('doc', e.target.value)} placeholder="Ex: 001/2025, NF-123456, etc" /></Field>
         </div>
         {P ? (
@@ -317,9 +318,9 @@ function RegistrarPagamento({ reg, onFechar }: { reg: Registro; onFechar: () => 
         <div className="grid gap-3 sm:grid-cols-2">
           <Field label={P ? 'Data de Pagamento' : 'Data de Recebimento'} required error={erros.data}><Input type="date" value={v.data} onChange={(e) => setV({ ...v, data: e.target.value })} /></Field>
           <Field label="Conta Bancária" required error={erros.conta}><Select value={v.conta} onChange={(e) => setV({ ...v, conta: e.target.value })} placeholder="Selecione a conta bancária">{doEscopo(contasB).map((c) => <option key={c.id} value={c.id}>{nomeConta(c.id)} ({c.descricao})</option>)}</Select></Field>
-          <Field label={P ? 'Valor do Pagamento' : 'Valor Recebido'} required error={erros.valor}><Input type="number" min="0" step="0.01" value={v.valor} onChange={(e) => setV({ ...v, valor: e.target.value })} /></Field>
-          <Field label="Juros (opcional)"><Input type="number" min="0" step="0.01" value={v.juros} onChange={(e) => setV({ ...v, juros: e.target.value })} placeholder="0,00" /></Field>
-          <Field label="Desconto (opcional)"><Input type="number" min="0" step="0.01" value={v.desconto} onChange={(e) => setV({ ...v, desconto: e.target.value })} placeholder="0,00" /></Field>
+          <Field label={P ? 'Valor do Pagamento' : 'Valor Recebido'} required error={erros.valor}><InputMoeda value={v.valor} onValor={(valor) => setV({ ...v, valor })} /></Field>
+          <Field label="Juros (opcional)"><InputMoeda value={v.juros} onValor={(juros) => setV({ ...v, juros })} /></Field>
+          <Field label="Desconto (opcional)"><InputMoeda value={v.desconto} onValor={(desconto) => setV({ ...v, desconto })} /></Field>
           <Field label="Observação"><Input value={v.obs} onChange={(e) => setV({ ...v, obs: e.target.value })} /></Field>
         </div>
         <Field className="mt-3" label="Comprovante (opcional)" error={erros.arq} hint="Formatos aceitos: PDF, JPG, PNG, DOC, DOCX (máx. 10MB)">

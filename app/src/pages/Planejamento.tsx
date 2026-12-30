@@ -6,7 +6,7 @@ import { useToast } from '../context/toast';
 import { db, useDB } from '../lib/db';
 import { useAba } from '../lib/hooks';
 import { contem, dataBR, dataHoraBR, hoje, num, uid } from '../lib/format';
-import { aprovarAta, ataVinculada, contratoDaAta, reverterAprovacao, saldoItemAta } from '../lib/planejamento';
+import { aprovarAta, contratoDaAta, contratoIncompleto, liberarAta, reverterAprovacao, rotuloContrato, saldoItemAta } from '../lib/planejamento';
 import { exportarExcel } from '../lib/arquivos';
 import type { Ata, ItemAta, TransferenciaSaldo } from '../lib/types';
 import { Badge, Button, Card, Field, IconBtn, Input, Select, Tabs, Textarea, Vazio, cx } from '../components/ui';
@@ -56,21 +56,23 @@ function AbaAtas() {
 
   async function alternarAprovacao(a: Ata) {
     if (a.aprovado) {
-      if (vinculadas.has(a.id)) { toast('ATA vinculada a contrato', 'erro', `A aprovação não pode ser revertida: contrato ${contratoDaAta(a.id)?.numero}.`); return; }
-      if (!(await confirmar({ titulo: 'Reverter aprovação', mensagem: <>A ATA <b>{a.nome}</b> voltará para <b>Pendente</b> e não poderá ser usada em contratos até ser aprovada de novo.</>, confirmar: 'Reverter', perigo: false }))) return;
+      const c = contratoDaAta(a.id);
+      if (c && !contratoIncompleto(c)) { toast('ATA vinculada a contrato', 'erro', `A aprovação não pode ser revertida: contrato ${c.numero}.`); return; }
+      if (!(await confirmar({ titulo: 'Reverter aprovação', mensagem: <>A ATA <b>{a.nome}</b> voltará para <b>Pendente</b>{c ? ' e o contrato em elaboração dela será removido' : ''}. Ela só volta para Contratos quando for aprovada de novo.</>, confirmar: 'Reverter', perigo: false }))) return;
       reverterAprovacao(a.id, usuario?.nome || '-');
       toast('Aprovação revertida', 'info');
     } else {
       if (!a.itens.length) { toast('ATA sem itens', 'erro', 'Inclua ao menos um item antes de aprovar.'); return; }
-      if (!(await confirmar({ titulo: 'Aprovar ATA', mensagem: <>Confirma a aprovação da ATA <b>{a.nome}</b> ({a.itens.length} itens)? Depois de aprovada ela poderá ser usada em contratos.</>, confirmar: 'Aprovar', perigo: false }))) return;
+      if (!(await confirmar({ titulo: 'Aprovar ATA', mensagem: <>Confirma a aprovação da ATA <b>{a.nome}</b> ({a.itens.length} {a.itens.length === 1 ? 'item' : 'itens'})? Ela irá para o módulo Contratos, para completar número, fornecedor e valores.</>, confirmar: 'Aprovar', perigo: false }))) return;
       aprovarAta(a.id, usuario?.nome || '-');
-      toast('ATA aprovada com sucesso!');
+      toast('ATA aprovada com sucesso!', 'sucesso', contratoDaAta(a.id) ? 'O contrato já está em Contratos: complete número, fornecedor e valor unitário.' : undefined);
     }
   }
   async function excluir(a: Ata) {
-    if (vinculadas.has(a.id)) { toast('ATA vinculada a contrato', 'erro', `Exclua antes o contrato ${contratoDaAta(a.id)?.numero}.`); return; }
-    if (!(await confirmar({ titulo: 'Excluir ATA', mensagem: <>Deseja excluir a ATA <b>{a.nome}</b>? As transferências de saldo dela também serão excluídas.</>, confirmar: 'Excluir' }))) return;
-    db.transacao(() => { db.remover('transferenciasSaldo', (t) => t.ataId === a.id); db.remover('atas', a.id); });
+    const c = contratoDaAta(a.id);
+    if (c && !contratoIncompleto(c)) { toast('ATA vinculada a contrato', 'erro', `Exclua antes o contrato ${c.numero}.`); return; }
+    if (!(await confirmar({ titulo: 'Excluir ATA', mensagem: <>Deseja excluir a ATA <b>{a.nome}</b>? As transferências de saldo{c ? ' e o contrato em elaboração' : ''} dela também serão excluídos.</>, confirmar: 'Excluir' }))) return;
+    db.transacao(() => { liberarAta(a.id); db.remover('transferenciasSaldo', (t) => t.ataId === a.id); db.remover('atas', a.id); });
     toast('ATA excluída');
   }
   function exportar() {
@@ -80,7 +82,7 @@ function AbaAtas() {
       return {
         'Nº ATA': a.nome, Escola: nomeEscola(a.escolaId), 'Central de Compras': db.achar('centrais', a.centralId)?.nome || '', 'Data ATA': dataBR(a.dataAta),
         'Início Vigência': dataBR(a.inicioVigencia), 'Fim Vigência': dataBR(a.fimVigencia), Aprovação: a.aprovado ? 'Aprovado' : 'Pendente',
-        Vínculo: vinculadas.has(a.id) ? `Contrato ${contratoDaAta(a.id)?.numero}` : 'Livre', Produto: p?.nome || '', Unidade: p?.unidade || '', Quantidade: i?.quantidade ?? '',
+        Vínculo: vinculadas.has(a.id) ? `Contrato ${rotuloContrato(contratoDaAta(a.id))}` : 'Livre', Produto: p?.nome || '', Unidade: p?.unidade || '', Quantidade: i?.quantidade ?? '',
         'Saldo Disponível': i ? saldoItemAta(a, i.id) : '', Observações: i?.observacoes || a.observacoes,
       };
     }));
@@ -94,15 +96,15 @@ function AbaAtas() {
         <h2 className="text-[15px] font-bold text-navy-900">ATAs Registradas</h2>
         <Button variant="success" icon={<Download size={15} />} onClick={exportar}>Exportar</Button>
       </div>
-      <div className="mb-2 flex flex-wrap items-end gap-2">
-        <Input className="w-56" placeholder="Buscar por nome da ATA" value={f.busca} onChange={(e) => setF({ ...f, busca: e.target.value })} />
+      <div className="mb-2 flex flex-wrap items-start gap-2">
+        <Field label="Nome da ATA" className="w-56"><Input placeholder="Buscar por nome da ATA" value={f.busca} onChange={(e) => setF({ ...f, busca: e.target.value })} /></Field>
         <Field label="Escola" hint={`${minhasEscolas.length} escola${minhasEscolas.length === 1 ? ' disponível' : 's disponíveis'}`} className="w-60">
           <Select value={f.escola} onChange={(e) => setF({ ...f, escola: e.target.value })} placeholder="Todas as escolas disponíveis">{minhasEscolas.map((e) => <option key={e.id} value={e.id}>{e.nome}</option>)}</Select>
         </Field>
         <Field label="Data ATA" className="w-40"><Input type="date" value={f.data} onChange={(e) => setF({ ...f, data: e.target.value })} /></Field>
         <Field label="Início Vigência" className="w-40"><Input type="date" value={f.inicio} onChange={(e) => setF({ ...f, inicio: e.target.value })} /></Field>
         <Field label="Fim Vigência" className="w-40"><Input type="date" value={f.fim} onChange={(e) => setF({ ...f, fim: e.target.value })} /></Field>
-        {(f.busca || f.escola || f.data || f.inicio || f.fim || chip.ap || chip.vin) && <Button variant="ghost" icon={<X size={14} />} onClick={() => { setF({ busca: '', escola: '', data: '', inicio: '', fim: '' }); setChip({ ap: '', vin: '' }); }}>Limpar</Button>}
+        {(f.busca || f.escola || f.data || f.inicio || f.fim || chip.ap || chip.vin) && <Button variant="ghost" className="mt-5" icon={<X size={14} />} onClick={() => { setF({ busca: '', escola: '', data: '', inicio: '', fim: '' }); setChip({ ap: '', vin: '' }); }}>Limpar</Button>}
       </div>
       <p className="mb-2 flex items-start gap-1 text-[11px] text-gray-600"><Info size={12} className="mt-0.5 shrink-0" /><span><b>Como usar os filtros:</b> Combine um filtro de aprovação (Pendente/Aprovado) com um filtro de vinculação (Livre/Vinculada) para encontrar ATAs específicas. Os filtros da mesma categoria são mutuamente exclusivos.</span></p>
       <div className="mb-4 flex flex-wrap gap-2">
@@ -162,7 +164,7 @@ function DetalhesAta({ ata, onFechar }: { ata: Ata; onFechar: () => void }) {
         <Detalhe rotulo="Status">{ata.aprovado ? <Badge tone="green" icon={<CircleCheck size={11} />}>Aprovado</Badge> : <Badge tone="yellow" icon={<Clock size={11} />}>Pendente</Badge>}</Detalhe>
         <Detalhe rotulo="Aprovado por">{ata.aprovadoPor}</Detalhe>
         <Detalhe rotulo="Data de Aprovação">{ata.dataAprovacao ? dataHoraBR(ata.dataAprovacao) : '-'}</Detalhe>
-        <Detalhe rotulo="Contrato vinculado" className="sm:col-span-3">{contrato ? `${contrato.numero} (vigência ${dataBR(contrato.inicioVigencia)} a ${dataBR(contrato.fimVigencia)})` : 'Livre (sem contrato)'}</Detalhe>
+        <Detalhe rotulo="Contrato vinculado" className="sm:col-span-3">{contrato && contratoIncompleto(contrato) ? 'Em elaboração (complete no módulo Contratos)' : contrato ? `${contrato.numero} (vigência ${dataBR(contrato.inicioVigencia)} a ${dataBR(contrato.fimVigencia)})` : 'Livre (sem contrato)'}</Detalhe>
       </BlocoDetalhes>
       <h3 className="mb-2 text-sm font-bold text-navy-900">Itens da ATA</h3>
       <div className="overflow-x-auto rounded-md border border-gray-200">

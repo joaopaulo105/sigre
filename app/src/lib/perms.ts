@@ -33,6 +33,26 @@ export const permNenhuma = (subs?: { chave: string }[]): PermModulo => ({
 });
 export const matriz = (f: (m: ModuloDef) => PermModulo) => Object.fromEntries(MODULOS.map((m) => [m.chave, f(m)]));
 
+/** Matriz com todos os módulos: o que faltar fica "sem acesso" */
+export const matrizCompleta = (modulos?: Record<string, PermModulo>): Record<string, PermModulo> => Object.fromEntries(MODULOS.map((m) => [m.chave, {
+  ...permNenhuma(m.subs), ...(modulos?.[m.chave] || {}), subs: { ...permNenhuma(m.subs).subs, ...(modulos?.[m.chave]?.subs || {}) },
+}]));
+/** Liga ou desliga um acesso mantendo a coerência: cadastrar/editar/excluir exigem visualizar */
+export function alternarAcesso(matriz: Record<string, PermModulo>, mod: string, acao: Acao | `sub:${string}`, valor: boolean): Record<string, PermModulo> {
+  const atual = { ...matriz[mod] };
+  if (acao.startsWith('sub:')) atual.subs = { ...atual.subs, [acao.slice(4)]: valor };
+  else {
+    atual[acao as Acao] = valor;
+    if (valor && acao !== 'sidebar' && acao !== 'visualizar') atual.visualizar = true;
+    if (!valor && acao === 'visualizar') { atual.cadastrar = false; atual.editar = false; atual.excluir = false; }
+  }
+  return { ...matriz, [mod]: atual };
+}
+
+/** Perfil do usuário com os acessos próprios dele, quando tiver */
+export const perfilEfetivo = (u: Usuario | undefined, perfil: Perfil | undefined): Perfil | undefined =>
+  (perfil && u?.permissoes && perfil.chave !== 'administrador_master' ? { ...perfil, modulos: u.permissoes } : perfil);
+
 export function pode(perfil: Perfil | undefined, modulo: string, acao: Acao = 'visualizar'): boolean {
   if (!perfil) return false;
   if (perfil.chave === 'administrador_master') return true;

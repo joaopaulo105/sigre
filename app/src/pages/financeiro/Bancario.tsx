@@ -15,6 +15,7 @@ import {
 import { exportarCSV, lerOFX } from '../../lib/arquivos';
 import type { ContaBancaria, OfxImportacao, OfxTransacao, Transacao } from '../../lib/types';
 import { Acoes, Aviso, Badge, Button, Card, Field, Filtros, IconBtn, Input, MiniStat, Select, SubTabs, Textarea, Vazio, cx, tomStatus } from '../../components/ui';
+import { InputMoeda } from '../../components/InputMoeda';
 import { DataTable } from '../../components/DataTable';
 import { BlocoDetalhes, Detalhe, Modal, RodapeForm, useConfirmar } from '../../components/Modal';
 import { FileDrop } from '../../components/FileDrop';
@@ -172,7 +173,7 @@ function FormContaBancaria({ conta, onFechar }: { conta?: ContaBancaria; onFecha
         <Field label="Tipo da Conta"><Select value={v.tipoConta} onChange={(e) => set('tipoConta', e.target.value)}>{TIPOS_CONTA.map((t) => <option key={t}>{t}</option>)}</Select></Field>
         <Field label="Tipo do Recurso" required error={erros.tipoRecursoId}><Select value={v.tipoRecursoId} onChange={(e) => set('tipoRecursoId', e.target.value)} placeholder="Selecione o tipo do recurso">{tiposRecurso.filter((t) => t.ativo || t.id === v.tipoRecursoId).map((t) => <option key={t.id} value={t.id}>{t.nome}</option>)}</Select></Field>
         <Field label="Descrição"><Input value={v.descricao} onChange={(e) => set('descricao', e.target.value)} placeholder="Ex: C/Movimento PDDE" /></Field>
-        <Field label="Saldo Inicial"><Input type="number" step="0.01" value={v.saldoInicial} onChange={(e) => set('saldoInicial', e.target.value)} placeholder="R$ 0,00" /></Field>
+        <Field label="Saldo Inicial"><InputMoeda negativo value={v.saldoInicial} onValor={(x) => set('saldoInicial', x)} /></Field>
         <Field label="Data do Saldo Inicial"><Input type="date" value={v.dataSaldo} onChange={(e) => set('dataSaldo', e.target.value)} /></Field>
         <Field className="sm:col-span-2" label="Conta Contábil (opcional)" hint="Conta usada nos lançamentos automáticos desta conta bancária. Se vazio, usa a conta padrão de Bancos.">
           <Select value={v.contaContabilId} onChange={(e) => set('contaContabilId', e.target.value)} placeholder="Conta padrão">{ativos.map((c) => <option key={c.id} value={c.id}>{c.codigo} - {c.nome}</option>)}</Select>
@@ -455,7 +456,7 @@ export function TransferenciaModal({ origemPadrao, onFechar }: { origemPadrao?: 
         <Field label="Conta de Destino" required error={erros.destino}>
           <Select value={v.destino} onChange={(e) => setV({ ...v, destino: e.target.value })} placeholder="Selecione a conta de destino">{minhas.filter((c) => c.id !== v.origem).map((c) => <option key={c.id} value={c.id}>{nomeConta(c.id)}</option>)}</Select>
         </Field>
-        <Field label="Valor" required error={erros.valor}><Input type="number" min="0" step="0.01" placeholder="0.00" value={v.valor} onChange={(e) => setV({ ...v, valor: e.target.value })} /></Field>
+        <Field label="Valor" required error={erros.valor}><InputMoeda value={v.valor} onValor={(valor) => setV({ ...v, valor })} /></Field>
         <Field label="Data da Transferência" required error={erros.data}><Input type="date" value={v.data} onChange={(e) => setV({ ...v, data: e.target.value })} /></Field>
         <Field className="sm:col-span-2" label="Observação"><Textarea placeholder="Descrição da transferência..." value={v.obs} onChange={(e) => setV({ ...v, obs: e.target.value })} /></Field>
       </div>
@@ -618,7 +619,7 @@ function EditarTransacaoModal({ t, onFechar }: { t: Transacao; onFechar: () => v
       {!manual && <Aviso className="mb-3" tipo="info">{t.origem.tipo === 'transferencia' ? 'Transferência: a data é alterada nas duas contas.' : `Valor e classificação vêm do ${t.origem.tipo === 'pagamento' ? 'pagamento em Contas a Pagar' : 'recebimento em Recursos a Receber'}. Aqui é possível ajustar a data e a descrição.`}</Aviso>}
       <div className="grid gap-3 sm:grid-cols-2">
         <Field label="Data" required error={erros.data}><Input type="date" value={v.data} onChange={(e) => setV({ ...v, data: e.target.value })} /></Field>
-        <Field label="Valor" required error={erros.valor}><Input type="number" step="0.01" min="0" disabled={!manual} value={v.valor} onChange={(e) => setV({ ...v, valor: e.target.value })} /></Field>
+        <Field label="Valor" required error={erros.valor}><InputMoeda disabled={!manual} value={v.valor} onValor={(valor) => setV({ ...v, valor })} /></Field>
         <Field className="sm:col-span-2" label="Descrição" required error={erros.descricao}><Input value={v.descricao} onChange={(e) => setV({ ...v, descricao: e.target.value })} /></Field>
         {manual && <>
           <Field label="Tipo"><Select value={v.tipo} onChange={(e) => setV({ ...v, tipo: e.target.value as Transacao['tipo'] })}><option>Débito</option><option>Crédito</option></Select></Field>

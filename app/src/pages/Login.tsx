@@ -17,9 +17,9 @@ const DEMOS = [
 // Três fontes de recurso que se encontram na escola e seguem juntas até a prestação de contas
 // (os nomes ficam à esquerda de cada corrente, alinhados ao ponto onde ela nasce)
 const FONTES = [
-  { nome: 'PDDE (federal)', cor: '#39dabe', d: 'M150 46 C 270 46, 300 150, 420 150', y: 50 },
-  { nome: 'Estado', cor: '#6a9cfb', d: 'M150 150 C 240 132, 330 168, 420 150', y: 154 },
-  { nome: 'Município', cor: '#c19dff', d: 'M150 254 C 270 254, 300 150, 420 150', y: 258 },
+  { nome: 'Recurso Federal', cor: '#39dabe', d: 'M150 46 C 270 46, 300 150, 420 150', y: 50 },
+  { nome: 'Recurso Estadual', cor: '#6a9cfb', d: 'M150 150 C 240 132, 330 168, 420 150', y: 154 },
+  { nome: 'Recurso Municipal', cor: '#c19dff', d: 'M150 254 C 270 254, 300 150, 420 150', y: 258 },
 ];
 
 function Confluencia() {

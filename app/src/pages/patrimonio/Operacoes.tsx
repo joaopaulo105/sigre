@@ -9,6 +9,7 @@ import { db, useDB } from '../../lib/db';
 import { brl, dataBR, dentro, hoje, round2, soma, uid } from '../../lib/format';
 import type { ItemPatrimonio, ItemTermo, TermoDoacao } from '../../lib/types';
 import { Badge, Button, Card, Field, IconBtn, Input, Select, Textarea, cx } from '../../components/ui';
+import { InputMoeda } from '../../components/InputMoeda';
 import { DataTable } from '../../components/DataTable';
 import { BlocoDetalhes, Detalhe, Modal, RodapeForm, useConfirmar } from '../../components/Modal';
 
@@ -181,7 +182,7 @@ function NovaBaixa({ onFechar }: { onFechar: () => void }) {
         <Field className="sm:col-span-2" label="Item Patrimonial" required error={erros.itemId}><Select value={v.itemId} onChange={(e) => { const it = itens.find((i) => i.id === e.target.value); setV({ ...v, itemId: e.target.value, valor: it ? String(it.valor) : '' }); }} placeholder="Selecione um item">{ativos.map((i) => <option key={i.id} value={i.id}>{rotuloItem(i)} • {brl(i.valor)}</option>)}</Select></Field>
         <Field label="Data da Baixa" required error={erros.data}><Input type="date" value={v.data} onChange={(e) => setV({ ...v, data: e.target.value })} /></Field>
         <Field label="Motivo da Baixa" required error={erros.motivo}><Select value={v.motivo} onChange={(e) => setV({ ...v, motivo: e.target.value })} placeholder="Selecione o motivo">{MOTIVOS_BAIXA.map((x) => <option key={x}>{x}</option>)}</Select></Field>
-        <Field label="Valor da Baixa (R$)" required error={erros.valor} hint="Valor contábil ou de venda do bem"><Input type="number" min="0" step="0.01" value={v.valor} onChange={(e) => setV({ ...v, valor: e.target.value })} /></Field>
+        <Field label="Valor da Baixa (R$)" required error={erros.valor} hint="Valor contábil ou de venda do bem"><InputMoeda value={v.valor} onValor={(valor) => setV({ ...v, valor })} /></Field>
         <Field label="Responsável pela baixa"><Input placeholder="Nome do responsável" value={v.responsavel} onChange={(e) => setV({ ...v, responsavel: e.target.value })} /></Field>
         <Field className="sm:col-span-2" label="Observações"><Textarea rows={2} placeholder="Detalhes sobre a baixa" value={v.observacoes} onChange={(e) => setV({ ...v, observacoes: e.target.value })} /></Field>
       </div>
@@ -427,7 +428,7 @@ function NovoTermo({ onFechar }: { onFechar: () => void }) {
             <Field label="Quantidade" required><Input type="number" min="1" value={i.quantidade || ''} onChange={(e) => setItem(i.id, { quantidade: +e.target.value })} /></Field>
             <Field label="Nota Fiscal N.º" required><Input placeholder="Número da NF" value={i.nf} onChange={(e) => setItem(i.id, { nf: e.target.value })} /></Field>
             <Field label="Nota Fiscal Data"><Input type="date" value={i.nfData} onChange={(e) => setItem(i.id, { nfData: e.target.value })} /></Field>
-            <Field label="Valor Unitário (R$)"><Input type="number" min="0" step="0.01" value={i.valorUnitario || ''} onChange={(e) => setItem(i.id, { valorUnitario: +e.target.value })} /></Field>
+            <Field label="Valor Unitário (R$)"><InputMoeda zeroVazio value={i.valorUnitario} onValor={(x) => setItem(i.id, { valorUnitario: +x })} /></Field>
             <Field label="Valor Total (R$)"><Input readOnly className="bg-gray-100" value={brl(i.quantidade * i.valorUnitario)} /></Field>
             <IconBtn tone="delete" title="Remover item" className="mb-1.5" onClick={() => setItens(itens.length > 1 ? itens.filter((x) => x.id !== i.id) : [novoItem()])}><Trash2 size={12} /></IconBtn>
           </div>

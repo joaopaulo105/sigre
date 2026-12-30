@@ -57,7 +57,7 @@ export function exportarCSV(nome: string, linhas: Linha[]) {
 }
 
 /** PDF com cabeçalho do SIGRE e uma tabela */
-export function exportarPDF(o: { titulo: string; subtitulo?: string; colunas: string[]; linhas: (string | number)[][]; arquivo: string; paisagem?: boolean; rodape?: string[] }) {
+export function exportarPDF(o: { titulo: string; subtitulo?: string; colunas: string[]; linhas: (string | number)[][]; arquivo: string; paisagem?: boolean; rodape?: string[]; /** Largura mínima (pt) por índice de coluna, para o título não quebrar */ minimos?: Record<number, number> }) {
   const doc = new jsPDF({ orientation: o.paisagem ? 'landscape' : 'portrait', unit: 'pt', format: 'a4' });
   const w = doc.internal.pageSize.getWidth();
   doc.setFillColor(5, 37, 62);
@@ -80,6 +80,7 @@ export function exportarPDF(o: { titulo: string; subtitulo?: string; colunas: st
     startY: y, head: [o.colunas], body: o.linhas.map((l) => l.map((v) => String(v ?? ''))),
     styles: { fontSize: 8, cellPadding: 4 }, headStyles: { fillColor: [5, 37, 62], textColor: 255 },
     alternateRowStyles: { fillColor: [240, 245, 250] }, margin: { left: 32, right: 32 },
+    columnStyles: Object.fromEntries(Object.entries(o.minimos || {}).map(([i, w]) => [i, { minCellWidth: w }])),
   });
   if (o.rodape?.length) {
     // @ts-expect-error propriedade adicionada pelo autotable

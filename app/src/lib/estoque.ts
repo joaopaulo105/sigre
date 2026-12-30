@@ -1,8 +1,10 @@
 // Regras de estoque: entrada por nota fiscal (manual ou XML NF-e), saídas e histórico.
 import { db } from './db';
-import type { ItemNF, Lote, MovEstoque, NotaFiscal } from './types';
-import { agoraISO, digitos, hoje, mascaraCNPJ, round2, soma } from './format';
+import type { Contrato, ItemContrato, ItemNF, Lote, MovEstoque, NotaFiscal } from './types';
+import { agoraISO, digitos, hoje, mascaraCNPJ, round2, semAcento, soma } from './format';
 import { criarContaPagar, excluirContaPagar } from './financeiro';
+import { contratosParaNota } from './planejamento';
+import { ErroRegra } from './erros';
 
 export const proximoCodigoProduto = () =>
   String(db.lista('produtos').reduce((m, p) => Math.max(m, parseInt(p.codigo) || 0), 0) + 1).padStart(4, '0');
@@ -18,8 +20,53 @@ function garantirProduto(escolaId: string, it: ItemNF) {
   }).id;
 }
 
+// ---------- nota fiscal x contrato ----------
+/** A escola aceita nota sem contrato vigente ou com itens fora da ATA/contrato? (Configurações › Escolas) */
+export const permiteNFSemContrato = (escolaId: string) => !!db.achar('escolas', escolaId)?.permitirNFSemContrato;
+/** Por que o item não pode entrar pela nota: precisa estar no contrato e na ATA dele */
+export function motivoItemFora(contrato: Contrato, produtoId?: string): string | undefined {
+  if (!produtoId || !contrato.itens.some((i) => i.produtoId === produtoId)) return 'não está no contrato';
+  const ata = db.achar('atas', contrato.ataId);
+  if (!ata) return 'o contrato não tem ATA';
+  if (!ata.itens.some((i) => i.produtoId === produtoId)) return 'não está na ATA';
+  return undefined;
+}
+function validarContratoDaNota(nf: Pick<NotaFiscal, 'escolaId' | 'contratoId' | 'itens'>) {
+  if (permiteNFSemContrato(nf.escolaId)) return;
+  const contrato = contratosParaNota(db.lista('contratos'), nf.escolaId).find((c) => c.id === nf.contratoId);
+  if (!contrato) throw new ErroRegra('Nota fiscal sem contrato vigente', 'Esta escola não permite lançar nota sem contrato (Configurações › Escolas).');
+  const fora = nf.itens.filter((i) => motivoItemFora(contrato, i.produtoId));
+  if (fora.length) throw new ErroRegra('Itens fora da ATA e do contrato', fora.map((i) => i.nome).join(', '));
+}
+/** Palavras que identificam o produto (sem unidade, embalagem e números) */
+const palavras = (nome: string) => new Set(semAcento(nome).replace(/[^a-z ]+/g, ' ').split(/\s+/).filter((p) => p.length > 2 && !['kgs', 'und', 'pct', 'cxs', 'com', 'para', 'tipo', 'emb'].includes(p)));
+/** Sugere o item do contrato para um item do XML: primeiro o que já foi ligado antes para este fornecedor, depois pelo nome */
+export function sugerirItemContrato(escolaId: string, cnpj: string, item: { codigo: string; nome: string }, itens: ItemContrato[]): ItemContrato | undefined {
+  const v = db.lista('vinculosItemNF').find((x) => x.escolaId === escolaId && digitos(x.cnpj) === digitos(cnpj) && x.codigo === item.codigo && semAcento(x.nome) === semAcento(item.nome));
+  const salvo = v && itens.find((i) => i.produtoId === v.produtoId);
+  if (salvo) return salvo;
+  const a = palavras(item.nome);
+  const notas = itens.map((i) => {
+    const b = palavras(i.nome);
+    const comuns = [...b].filter((p) => a.has(p)).length;
+    const contido = comuns > 0 && (comuns === a.size || comuns === b.size);
+    return { i, nota: contido ? comuns / (a.size + b.size - comuns) : 0 };
+  }).filter((x) => x.nota > 0).sort((x, y) => y.nota - x.nota);
+  return notas.length && (notas.length === 1 || notas[0].nota > notas[1].nota) ? notas[0].i : undefined;
+}
+/** Guarda a ligação feita pelo usuário para a próxima nota do mesmo fornecedor */
+export function salvarVinculosItens(escolaId: string, cnpj: string, itens: { codigo: string; nome: string; produtoId?: string }[]) {
+  for (const i of itens) {
+    const atual = db.lista('vinculosItemNF').find((x) => x.escolaId === escolaId && digitos(x.cnpj) === digitos(cnpj) && x.codigo === i.codigo && semAcento(x.nome) === semAcento(i.nome));
+    if (!i.produtoId) continue;
+    if (atual) { if (atual.produtoId !== i.produtoId) db.atualizar('vinculosItemNF', atual.id, { produtoId: i.produtoId }); }
+    else db.inserir('vinculosItemNF', { escolaId, cnpj, codigo: i.codigo, nome: i.nome, produtoId: i.produtoId });
+  }
+}
+
 export function lancarNotaFiscal(nf: Omit<NotaFiscal, 'id' | 'contaPagarId'>, opts: { criarConta: boolean }) {
   return db.transacao(() => {
+    validarContratoDaNota(nf);
     const itens = nf.itens.map((it) => ({ ...it, produtoId: garantirProduto(nf.escolaId, it) }));
     const nota = db.inserir('notasFiscais', { ...nf, itens });
     const forn = db.achar('fornecedores', nf.fornecedorId);

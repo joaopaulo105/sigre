@@ -1,7 +1,8 @@
 // Sessão do usuário (login de demonstração enquanto o back-end não está ligado).
-import { createContext, useContext, useMemo, useState, type ReactNode } from 'react';
+import { createContext, useContext, useEffect, useMemo, useState, type ReactNode } from 'react';
 import { db, useDB } from '../lib/db';
-import { escolasDoUsuario, pode, podeSub } from '../lib/perms';
+import { definirAutor } from '../lib/autor';
+import { escolasDoUsuario, perfilEfetivo, pode, podeSub } from '../lib/perms';
 import type { Acao, Escola, Perfil, Usuario } from '../lib/types';
 
 interface Sessao {
@@ -21,7 +22,7 @@ export function AuthProvider({ children }: { children: ReactNode }) {
   const escolas = useDB((s) => s.escolas);
   const valor = useMemo<Sessao>(() => {
     const usuario = usuarios.find((u) => u.id === userId && u.ativo);
-    const perfil = perfis.find((p) => p.chave === usuario?.perfil);
+    const perfil = perfilEfetivo(usuario, perfis.find((p) => p.chave === usuario?.perfil));
     const escolasIds = escolasDoUsuario(usuario, perfil, escolas);
     const escolaId = usuario?.escolaId || escolasIds[0] || '';
     const escola = escolas.find((e) => e.id === escolaId);
@@ -42,5 +43,6 @@ export function AuthProvider({ children }: { children: ReactNode }) {
       doEscopo: (lista) => (perfil?.escopo === 'global' ? lista : lista.filter((r) => !r.escolaId || conjunto.has(r.escolaId))),
     };
   }, [userId, usuarios, perfis, escolas]);
+  useEffect(() => definirAutor(valor.usuario?.nome), [valor.usuario?.nome]);
   return <Ctx.Provider value={valor}>{children}</Ctx.Provider>;
 }

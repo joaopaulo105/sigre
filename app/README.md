@@ -41,22 +41,25 @@ Cada perfil vê só os módulos liberados em **Configurações › Permissões d
 - **Painel:** atalhos, contratos ativos, produtos em estoque, superávit/déficit, gráfico de receitas × despesas e distribuição financeira.
 - **Produtos:** cadastro, filtros, importação e exportação em Excel e modelo para download.
 - **Estoque:** lançamento de nota fiscal, importação de XML da NF-e, entradas, saídas individuais e em lote, movimentações e histórico (CSV/PDF).
-- **Financeiro** (11 abas):
+- **Financeiro** (12 abas):
   - dashboard, bancos e contas bancárias;
   - conciliação bancária com OFX (manual e automática), transferência entre bancos e importação de OFX;
   - contas a pagar e recursos a receber, com parcelamento, pagamentos parciais, juros, desconto e comprovante;
   - tipos de recurso, aplicação e despesa;
-  - relatório de Prestação de Contas em Excel.
-- **Planejamento:** ATAs com aprovação e reversão, filtros, transferência de saldos e histórico.
-- **Contratos:** cadastro a partir de ATA aprovada, fornecedor por item, importação e exportação em Excel, alertas de vigência.
+  - fluxo de caixa por mês, com o realizado e o previsto, em PDF e Excel;
+  - relatório de Prestação de Contas em Excel, com o rendimento de aplicação dividido entre custeio e capital (os dois percentuais somam 100%).
+- **Planejamento:** ATAs com aprovação e reversão, filtros, transferência de saldos e histórico. Ao aprovar, a ATA vai para Contratos.
+- **Contratos:** contrato criado pela ATA aprovada, para completar número, fornecedor e valores; importação e exportação em Excel; alertas de vigência. Só contrato completo e vigente aparece nas notas fiscais.
 - **Fornecedores:** cadastro com validação de CNPJ/CPF e vínculo com conta contábil.
-- **Configurações:** escolas, centrais de compras, usuários, fontes pagadoras e matriz de permissões por perfil.
+- **Configurações:** escolas (com a opção de permitir ou não nota fiscal sem contrato ou com itens fora da ATA), centrais de compras, usuários, fontes pagadoras e permissões por perfil ou próprias de cada usuário.
 - **Contabilidade:**
-  - lançamentos em partidas dobradas, gerados automaticamente pelo Financeiro e pelo Estoque;
+  - lançamentos em partidas dobradas, gerados automaticamente pelo Financeiro e pelo Estoque, com número que não muda nem é reaproveitado e excluídos guardados para auditoria;
   - conciliação e plano de contas com vínculos;
-  - Balancete, Balanço Patrimonial (ITG 1000), DRE e Livro Razão, em PDF e Excel;
-  - encerramento do exercício e configuração do plano.
+  - Balancete, Balanço Patrimonial (ITG 2002), DRE e Livro Razão, em PDF e Excel;
+  - encerramento do exercício (o ano encerrado não aceita mudanças) e configuração do plano.
 - **Patrimônio:** itens, inventário, movimentações, baixas, transferências entre escolas, relatórios e termos de doação em PDF.
+
+- **Ajuda:** botão no cabeçalho com guias passo a passo que destacam os botões na tela. Os textos ficam em `src/lib/ajuda.ts`; preenchendo o campo `video` de um guia, aparece o link para assistir.
 
 Arquivos de teste ficam em `public/exemplos/`: uma NF-e em XML e um extrato OFX.
 
@@ -67,6 +70,7 @@ Arquivos de teste ficam em `public/exemplos/`: uma NF-e em XML e um extrato OFX.
   - **Exportar backup (.json)** salva tudo num arquivo.
   - **Importar backup** restaura esse arquivo.
   - **Restaurar dados de demonstração** volta ao estado inicial.
+- Quando a estrutura dos dados muda, `src/lib/migracao.ts` atualiza sozinho o que já estava salvo no navegador ou veio de um backup antigo.
 - As datas dos dados de demonstração são relativas ao dia de hoje, para o Painel e os alertas sempre terem conteúdo.
 
 ## Tecnologias
@@ -79,7 +83,7 @@ React 18 + TypeScript + Vite 5 + Tailwind CSS 3. Bibliotecas de apoio:
 
 ## Identidade visual
 
-O SIGRE usa o tema escuro "Confluência", na mesma família visual dos sistemas da Xtech (site, CONTDESP e Espectro). A ideia é o dinheiro da escola chegando de várias fontes (PDDE, estado e município) e correndo junto até a prestação de contas, como dois rios que se encontram.
+O SIGRE usa o tema escuro "Confluência", na mesma família visual dos sistemas da Xtech (site, CONTDESP e Espectro). A ideia é o dinheiro da escola chegando de várias fontes (recursos federais, estaduais e municipais) e correndo junto até a prestação de contas, como dois rios que se encontram.
 
 - **Superfícies:** o próprio azul-escuro do SIGRE (`#031a2d` no fundo e `#05253e` nos painéis).
 - **Marca:** o encontro do verde-água (`#39dabe`) com o azul (`#6a9cfb`). O menu lateral é desenhado como um rio, em que cada módulo é um ponto da mesma corrente.
@@ -105,7 +109,10 @@ app/
     │   ├── seed.ts        dados de demonstração
     │   ├── types.ts       tipos de todas as entidades
     │   ├── perms.ts       módulos e permissões
+    │   ├── migracao.ts    atualização dos dados salvos por versões anteriores
+    │   ├── ajuda.ts       textos dos guias de ajuda
     │   ├── financeiro.ts  pagamentos, recebimentos, conciliação, OFX
+    │   ├── fluxo.ts       fluxo de caixa realizado e previsto
     │   ├── contabil.ts    lançamentos automáticos, balancete, razão, encerramento
     │   ├── estoque.ts     notas fiscais, lotes, saídas, leitura de XML
     │   ├── planejamento.ts ATAs, saldos e vigência de contratos
