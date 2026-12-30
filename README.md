@@ -1,78 +1,144 @@
-# SIGRE – site institucional (sigre.net.br)
+# SIGRE
 
-Página inicial de **https://sigre.net.br**, refeita em HTML, CSS e JavaScript a partir do site
-original em WordPress. O aplicativo fica na pasta `app/` e é publicado em `sigre.net.br/app`.
+**Sistema Integrado de Gestão de Recursos Escolares**
 
-## O que o site original usa
+[![Publicação](https://github.com/joaopaulo105/sigre/actions/workflows/deploy.yml/badge.svg)](https://github.com/joaopaulo105/sigre/actions/workflows/deploy.yml)
 
-| Camada | Site original | Nesta réplica |
-|---|---|---|
-| Plataforma | WordPress (PHP + MySQL) | HTML estático (abre direto no navegador) |
-| Tema | Hello Elementor 3.4.3 | `assets/css/style.css` |
-| Construtor | Elementor 3.29.1 + Elementor Pro 3.29.1 | mesma estrutura seção › coluna › widget |
-| Extras | Happy Elementor Addons (botão duplo, ícones "Huge Icons" e "Happy Icons") | ícones em SVG em `assets/js/icons.js` |
-| Gráficos | Chart.js (CDN jsDelivr) | o mesmo Chart.js e o mesmo código, em `assets/js/graficos.js` |
-| WhatsApp | plugin "WhatsApp for WordPress" (NinjaTeam) | widget próprio em HTML/CSS/JS |
-| Fontes | Poppins (+ Roboto) do Google Fonts | Poppins + Roboto do Google Fonts |
+Sistema web para escolas públicas controlarem os recursos que recebem, da licitação à prestação de contas. Reúne em um só lugar planejamento, contratos, estoque, financeiro, contabilidade e patrimônio.
 
-## Estrutura de pastas
+**[Site](https://sigre.net.br)** · **[Aplicativo](https://sigre.net.br/app)** · **[Documentação do aplicativo](app/README.md)**
 
+![Painel de controle do SIGRE](assets/img/modulos/painel.webp)
+
+## Como funciona
+
+Cada etapa aproveita os dados da anterior.
+
+```mermaid
+flowchart LR
+    A[ATA aprovada] --> B[Contrato]
+    B --> C[Nota fiscal]
+    C --> D[Estoque]
+    C --> E[Conta a pagar]
+    E --> F[Contabilidade]
+    E --> G[Prestação de contas]
 ```
-sigre-site/
-├── index.html              ← a página
-├── baixar-imagens.ps1      ← baixa as imagens do site original
-├── README.md
-└── assets/
-    ├── css/
-    │   └── style.css       ← todo o visual (cores no topo, em :root)
-    ├── js/
-    │   ├── icons.js        ← ícones SVG
-    │   ├── graficos.js     ← gráficos da seção "Relatórios e Análises"
-    │   ├── modulos.js      ← telas e legendas da galeria "Conhecer Módulos"
-    │   └── main.js         ← menu do celular, popups, galeria, formulários, WhatsApp, animações
-    └── img/                ← logo, fundo do topo, tela do sistema, logo XTech, foto, favicons
-        └── modulos/        ← telas do sistema usadas na galeria (1440 x 900, dados fictícios)
-```
+
+## Módulos
+
+| Módulo | O que faz |
+|---|---|
+| **Painel** | Indicadores, gráficos de receitas e despesas e avisos de vencimento |
+| **Produtos** | Cadastro de itens, com importação e exportação em Excel |
+| **Planejamento** | ATAs de registro de preços e transferência de saldo entre escolas |
+| **Contratos** | Contratos criados a partir da ATA aprovada, com alerta de vigência |
+| **Fornecedores** | Cadastro com validação de CNPJ e CPF |
+| **Estoque** | Entrada por nota fiscal (XML da NF-e), saídas, saldo e histórico |
+| **Financeiro** | Contas a pagar, recursos a receber, conciliação por extrato OFX, fluxo de caixa e prestação de contas |
+| **Contabilidade** | Lançamentos automáticos e manuais, Balancete, Balanço Patrimonial (ITG 2002), DRE, Livro Razão e encerramento do ano |
+| **Patrimônio** | Bens, inventário, movimentações, baixas e transferências |
+| **Configurações** | Escolas, centrais de compras, usuários e permissões por perfil ou por pessoa |
+
+O botão **Ajuda**, no topo do aplicativo, ensina as tarefas passo a passo na própria tela.
+
+## Telas
+
+| Fluxo de caixa | DRE |
+|---|---|
+| ![Fluxo de caixa com realizado e previsto](assets/img/modulos/financeiro-fluxo.webp) | ![Demonstração do resultado](assets/img/modulos/contabilidade-dre.webp) |
+| **Importação de nota fiscal** | **Contrato vindo da ATA** |
+| ![Importação do XML da nota fiscal](assets/img/modulos/estoque-xml.webp) | ![Contrato para completar](assets/img/modulos/contratos-completar.webp) |
+
+As imagens usam dados fictícios.
+
+## Tecnologias
+
+| Parte | Tecnologias |
+|---|---|
+| **Aplicativo** (`app/`) | React 18, TypeScript, Vite 5, Tailwind CSS 3 |
+| **Gráficos e arquivos** | Chart.js, jsPDF (PDF), SheetJS (Excel) |
+| **Site** (raiz) | HTML, CSS e JavaScript, sem framework |
+| **Hospedagem** | GitHub Pages, com publicação automática pelo GitHub Actions |
 
 ## Como rodar
 
-- **Mais rápido:** dê dois cliques no `index.html`.
-- **No VS Code (recomendado):** instale a extensão **Live Server** (Ritwick Dey) pela aba Extensões,
-  clique com o botão direito no `index.html` › **Open with Live Server**. A página recarrega a cada vez que você salvar.
-- **Publicar:** suba a pasta inteira para qualquer hospedagem estática
-  (a própria hospedagem atual, Render, Netlify, Vercel, GitHub Pages…).
+### Aplicativo
 
-As 9 imagens do site original já estão em `assets/img`. O `baixar-imagens.ps1` só serve
-para baixá-las de novo caso alguma seja apagada.
+Precisa do [Node.js](https://nodejs.org) 18 ou mais novo (a publicação usa o 20).
 
-## Formulários "Entre em Contato" e "Solicitar Acesso"
+```bash
+git clone https://github.com/joaopaulo105/sigre.git
+cd sigre/app
+npm install
+npm run dev
+```
 
-Num site estático não existe servidor para mandar e-mail, então:
+Abra `http://localhost:5173`. Para entrar, clique em um dos **acessos de demonstração** da tela de login.
 
-- **Padrão:** os dois abrem o WhatsApp (63) 98404-1930 com os dados preenchidos já escritos.
-  O de acesso pede nome da instituição, CNPJ, telefone, contato e e-mail institucional.
-- **Para receber por e-mail:** crie um formulário gratuito no Formspree (ou use o seu back-end)
-  e cole a URL em `assets/js/main.js`, no topo:
-  ```js
-  formEndpoint: 'https://formspree.io/f/SEU_ID',
-  ```
+### Site
 
-## Onde mexer
+Abra o `index.html` da raiz com a extensão **Live Server** do VS Code. Nessa versão local, o botão **Acessar Sistema** não abre o aplicativo. Para testá-lo, use o `npm run dev`.
 
-- **Cores:** variáveis no começo de `style.css` (`--azul-escuro`, `--azul`, etc.).
-- **Textos:** direto no `index.html` (cada seção está marcada com um comentário).
-- **Links do menu:** levam às seções da página (`#sobre`, `#modulos`, `#relatorios`); "Solicitar Acesso" abre o formulário.
-- **Galeria de módulos:** salve a imagem em `assets/img/modulos` e inclua uma linha em `assets/js/modulos.js`.
-- **"Por que o SIGRE":** cada `<details>` do `index.html` é um item que abre e fecha.
-- **Redes sociais:** troque o `href="#"` dos ícones de Facebook/Instagram no rodapé.
+## Publicação
 
-## Sobre o código original
+Todo `git push` na branch `main` publica o site e o aplicativo em cerca de 1 minuto. Rode os comandos na pasta raiz do projeto, para incluir as duas partes:
 
-Como o site original é WordPress, o "código" dele nunca ficou no seu computador: as páginas
-ficam no banco de dados da hospedagem e os arquivos na pasta `wp-content` do servidor.
-Formatar o PC não apagou nada disso. Se quiser recuperar o original para guardar uma cópia:
+```bash
+git add .
+git commit -m "Descrição da mudança"
+git push
+```
 
-- **Pelo painel do WordPress** (`sigre.net.br/wp-admin`): instale "All-in-One WP Migration"
-  ou "UpdraftPlus" e gere um backup completo; ou em *Elementor › Modelos* exporte as páginas em `.json`.
-- **Pela hospedagem** (cPanel/hPanel): baixe a pasta `public_html` e exporte o banco no phpMyAdmin.
-- Esqueceu a senha do wp-admin? Use "Perdeu a senha?" na tela de login ou altere o usuário pelo phpMyAdmin.
+Para revisar antes de publicar, use outra branch. O site só muda quando ela entra na `main`.
+
+## Estrutura
+
+```
+sigre/
+├── index.html              página do site
+├── assets/
+│   ├── css/style.css       visual do site
+│   ├── js/                 menu, formulários, gráficos e galeria
+│   └── img/modulos/        telas usadas na galeria e neste README
+├── app/
+│   ├── public/exemplos/    NF-e (XML) e extrato (OFX) para testes
+│   └── src/
+│       ├── lib/            regras de negócio e dados
+│       ├── components/     componentes de tela
+│       ├── context/        login e avisos
+│       └── pages/          telas de cada módulo
+├── CNAME                   domínio sigre.net.br
+└── .github/workflows/      publicação automática
+```
+
+## Dados e backup
+
+Nesta versão, o SIGRE funciona sem servidor, e os dados ficam salvos no navegador de quem usa.
+
+- Cada navegador tem a sua própria base. O que é cadastrado em um computador não aparece em outro.
+- Limpar os dados do navegador apaga os cadastros. Use **Exportar backup**, no menu do usuário, com frequência.
+- O login organiza o que cada perfil vê, mas não protege informações sigilosas. Essa proteção depende do servidor.
+
+## Manutenção do site
+
+| Para mudar | Onde |
+|---|---|
+| Textos | `index.html`, com cada seção marcada por um comentário |
+| Cores | Variáveis no começo de `assets/css/style.css` |
+| Galeria de módulos | Imagem em `assets/img/modulos` e uma linha em `assets/js/modulos.js` |
+| Número do WhatsApp dos formulários | `whatsapp`, no topo de `assets/js/main.js` |
+| Receber os formulários por e-mail | Endereço do serviço em `formEndpoint`, no mesmo arquivo |
+
+## Próximos passos
+
+- [ ] Servidor e banco de dados (NestJS e PostgreSQL)
+- [ ] Login seguro, com senhas protegidas e permissões conferidas no servidor
+- [ ] Vídeos nos guias da Ajuda
+
+## Contato
+
+[contato@sigre.net.br](mailto:contato@sigre.net.br) · [WhatsApp (63) 98404-1930](https://wa.me/5563984041930) · Palmas/TO
+
+Projeto da XTech, desenvolvido por [joaopaulo105](https://github.com/joaopaulo105).
+
+© SIGRE. Todos os direitos reservados.
